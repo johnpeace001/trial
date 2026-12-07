@@ -226,6 +226,47 @@ describe('account creation', () => {
       () => expect(screen.getByRole('heading', { name: /^tola$/i })).toBeInTheDocument(),
       { timeout: 5000 },
     )
+
+    // A brand-new account must never inherit the demonstration portrait.
+    const store = JSON.parse(localStorage.getItem('evora.demo.data') ?? '{}')
+    const created = Object.values(store).find(
+      (entry) => (entry as { profile: { preferred_name: string } }).profile.preferred_name === 'Tola',
+    ) as { profile: { avatar_url: string | null; onboarded: boolean } } | undefined
+    expect(created?.profile.avatar_url).toBeNull()
+    expect(created?.profile.onboarded).toBe(true)
+  })
+})
+
+describe('data control', () => {
+  it('erases every record on request, keeping the account', async () => {
+    const user = userEvent.setup()
+    bootWithSession()
+    renderApp()
+    await passSplash()
+    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+
+    // Seeded demo history exists first.
+    const before = JSON.parse(localStorage.getItem('evora.demo.data') ?? '{}')
+    const seeded = Object.values(before)[0] as { cycles: unknown[]; logs: unknown[] }
+    expect(seeded.cycles.length).toBeGreaterThan(0)
+    expect(seeded.logs.length).toBeGreaterThan(0)
+
+    const nav = screen.getByRole('navigation', { name: /primary/i })
+    await user.click(within(nav).getByRole('link', { name: /profile/i }))
+    await screen.findByRole('heading', { name: /^profile$/i })
+
+    await user.click(screen.getByRole('button', { name: /delete all my evora data/i }))
+    expect(await screen.findByRole('heading', { name: /delete all your records/i })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /erase everything/i }))
+
+    // Signed out, and the stored record set is empty.
+    await waitFor(() => expect(screen.getByRole('heading', { name: /welcome back/i })).toBeInTheDocument(), {
+      timeout: 4000,
+    })
+    const after = JSON.parse(localStorage.getItem('evora.demo.data') ?? '{}')
+    const wiped = Object.values(after)[0] as { cycles: unknown[]; logs: unknown[] }
+    expect(wiped.cycles).toHaveLength(0)
+    expect(wiped.logs).toHaveLength(0)
   })
 })
 

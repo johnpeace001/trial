@@ -6,6 +6,8 @@ import { greeting } from '@/lib/greeting'
 
 const SPLASH_MS = 2100
 const DEMO_PORTRAIT = '/icons/splash-portrait-lg.jpg'
+/** Fictional placeholder bundled with the demo build only. */
+const DEMO_AVATAR = '/icons/demo-avatar.jpg'
 
 interface SplashProps {
   onDone(): void
@@ -21,7 +23,7 @@ interface SplashProps {
  * bundled fictional placeholder. Fades into auth or the dashboard.
  */
 export function Splash({ onDone, holdUntilReady = false }: SplashProps) {
-  const { status, user, profile, avatarUrl } = useApp()
+  const { status, user, profile, avatarUrl, backendKind } = useApp()
   const [localPhoto, setLocalPhoto] = useState<string | null>(null)
   const [photoLoaded, setPhotoLoaded] = useState(false)
   const [leaving, setLeaving] = useState(false)
@@ -46,7 +48,9 @@ export function Splash({ onDone, holdUntilReady = false }: SplashProps) {
     }
   }, [cachedOwner])
 
-  const portrait = localPhoto ?? avatarUrl ?? null
+  // The demo account ships with a fictional placeholder portrait; a real
+  // account only ever shows her privately-cached or signed photograph.
+  const portrait = localPhoto ?? avatarUrl ?? (backendKind === 'demo' ? DEMO_AVATAR : null)
   const name = profile?.preferred_name?.trim() || null
 
   // Independent, calm progress pips for the 2-second hold.

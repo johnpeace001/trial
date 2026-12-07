@@ -182,12 +182,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setErrorMessage(null)
 
       if (nextProfile.avatar_path && backend.kind === 'supabase') {
+        // Signed URLs expire; re-sign on every load and fall back to the stored
+        // value only if signing somehow fails.
         const signed = await backend.resolveAvatarUrl(nextProfile.avatar_path).catch(() => null)
-        if (signed) setAvatarUrl(signed)
-      } else if (nextProfile.avatar_url?.startsWith('blob:')) {
-        setAvatarUrl(nextProfile.avatar_url)
+        setAvatarUrl(signed ?? nextProfile.avatar_url ?? null)
       } else {
-        setAvatarUrl(null)
+        setAvatarUrl(nextProfile.avatar_url ?? null)
       }
 
       await setMeta('lastUser', { id: authUser.id, name: nextProfile.preferred_name })

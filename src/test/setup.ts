@@ -20,13 +20,16 @@ class ResizeObserverStub {
 })
 ;(globalThis as unknown as { scrollTo: unknown }).scrollTo = () => {}
 
-// jsdom has no IndexedDB — exercise the graceful fallback path.
+// jsdom has no IndexedDB — exercise the graceful "no cache" path with plain
+// async functions (not vi.fn), so `vi.restoreAllMocks()` between tests cannot
+// blank them out.
 vi.mock('@/lib/idb', () => ({
-  cacheLaunchPhoto: vi.fn().mockResolvedValue(undefined),
-  readCachedLaunchPhoto: vi.fn().mockResolvedValue(null),
-  readCachedLaunchPhotoBlob: vi.fn().mockResolvedValue(null),
-  clearLaunchPhoto: vi.fn().mockResolvedValue(undefined),
-  setMeta: vi.fn().mockResolvedValue(undefined),
-  getMeta: vi.fn().mockResolvedValue(null),
-  deleteMeta: vi.fn().mockResolvedValue(undefined),
+  cacheLaunchPhoto: async () => undefined,
+  readCachedLaunchPhoto: async () => null,
+  readCachedLaunchPhotoBlob: async () => null,
+  clearLaunchPhoto: async () => undefined,
+  setMeta: async () => undefined,
+  getMeta: async () => null,
+  deleteMeta: async () => undefined,
 }))
+

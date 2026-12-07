@@ -93,13 +93,18 @@ export function planReminder(opts: {
   if (now.getTime() >= startOfPeriodDay.getTime()) return null
 
   let finalSendAt = sendAt
-  const hour = inQuietHoursAt(finalSendAt, timezone, preferences)
-  if (hour !== null) {
-    // Push delivery forward to the end of the quiet window, keeping >= 24h notice.
-    finalSendAt = new Date(
-      zonedTimeToUtc(dateInZone(finalSendAt, timezone), hour, 0, timezone).getTime(),
+  const quietEndHour = inQuietHoursAt(finalSendAt, timezone, preferences)
+  if (quietEndHour !== null) {
+    // Moving the reminder to the end of her quiet window must never eat into
+    // the promised notice period — if it would, keep the original instant.
+    const shifted = zonedTimeToUtc(
+      dateInZone(finalSendAt, timezone),
+      quietEndHour,
+      0,
+      timezone,
     )
-    if (finalSendAt.getTime() >= startOfPeriodDay.getTime()) finalSendAt = sendAt
+    const shiftedLead = startOfPeriodDay.getTime() - shifted.getTime()
+    if (shiftedLead >= leadMs) finalSendAt = shifted
   }
 
   const copy = reminderCopy(preferences.privacy_level, estimatedStart, today)

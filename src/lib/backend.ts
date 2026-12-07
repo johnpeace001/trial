@@ -307,6 +307,9 @@ class DemoBackend implements Backend {
         email: normalised,
         preferred_name: account.preferredName,
         onboarded: false,
+        // A brand-new account must never inherit the demo portrait.
+        avatar_url: null,
+        avatar_path: null,
         last_period_start: null,
         typical_cycle_length: null,
         typical_period_length: null,

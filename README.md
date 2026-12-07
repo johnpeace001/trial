@@ -67,7 +67,7 @@ Any account you create in demonstration mode is stored only in that browser’s
 | `npm run build` | Type-check (`tsc --noEmit`) then production build to `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run typecheck` | Types only |
-| `npm test` | Vitest: domain maths + full UI navigation suite (29 tests) |
+| `npm test` | Vitest: domain maths + full UI navigation suite (41 tests) |
 
 ---
 
@@ -333,7 +333,7 @@ is a single guard in `createBackend()`.
 
 ## 13. Verified behaviour
 
-`npm test` runs 29 checks:
+`npm test` runs 41 checks:
 
 - **Domain** — local-calendar date maths across DST and month boundaries, median
   cycle estimation, outlier rejection, phase and ovulation estimation, confidence
@@ -342,8 +342,16 @@ is a single guard in `createBackend()`.
 - **Interface** — splash → auth transition, demo sign-in to the personalised
   dashboard, session restore that skips authentication, navigation across all
   five tabs, recording a period with live recalculation, writing a journal
-  check-in, opening reminder settings and notification history, and full
-  account creation through onboarding.
+  check-in, opening reminder settings and notification history, full account
+  creation through onboarding, spotting kept out of the cycle count, and a
+  complete data wipe.
+- **Reminder engine** — the real `check-cycle-reminders` handler is driven
+  against an in-memory Supabase fake: it plans without sending too early, sends
+  exactly once inside the 25-hour window, refuses duplicates across repeated
+  sweeps, cancels superseded reminders when a period is logged, records
+  failures, respects the opt-out, rejects unauthenticated invocations, and
+  always preserves at least the promised lead time (including across quiet
+  hours).
 
 ---
 
