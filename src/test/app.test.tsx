@@ -40,6 +40,18 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('companion link route', () => {
+  it('renders the public shared view without a session or splash', async () => {
+    // No demo session in storage: a signed-out visitor opening a companion link
+    // must reach the shared view, never the auth screen.
+    renderApp('/s/abcdefghijkmnpqrs')
+    await waitFor(() =>
+      expect(screen.getByText(/this link isn't active/i)).toBeInTheDocument(),
+    )
+    expect(screen.queryByText(/welcome back/i)).not.toBeInTheDocument()
+  })
+})
+
 describe('launch experience', () => {
   it('shows the personal splash, then the authentication screen', async () => {
     renderApp()
