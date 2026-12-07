@@ -24,6 +24,13 @@ import {
   summariseLog,
 } from '@shared/journal'
 import {
+  DIGESTION_OPTIONS,
+  LIBIDO_OPTIONS,
+  SLEEP_LABELS,
+  STRESS_LABELS,
+  summariseLifestyle,
+} from '@shared/lifestyle'
+import {
   addDays,
   addMonths,
   formatLongDate,
@@ -185,6 +192,7 @@ export function JournalScreen() {
             <ul className="space-y-2.5">
               {visibleLogs.map((log, index) => {
                 const isOpen = expanded === log.id
+                const lifestyleLine = summariseLifestyle(log)
                 const mood = moodOption(log.mood)
                 const symptomList = (log.symptoms ?? [])
                   .map((s) => SYMPTOMS.find((o) => o.key === s))
@@ -224,6 +232,9 @@ export function JournalScreen() {
                         <span className="mt-0.5 block text-[11px] text-ink-muted">
                           {relativeDayLabel(log.log_date, today)} · {summariseLog(log)}
                         </span>
+                        {lifestyleLine && (
+                          <span className="mt-0.5 block text-[10.5px] text-botanical/70">{lifestyleLine}</span>
+                        )}
                         <span
                           className={`mt-1 block text-[11.5px] leading-relaxed text-ink-soft ${
                             isOpen ? '' : 'line-clamp-2'
@@ -241,7 +252,47 @@ export function JournalScreen() {
                           <Detail label="Pain" value={typeof log.pain === 'number' ? `${log.pain}/5 · ${PAIN_LABELS[log.pain]}` : '—'} />
                           <Detail label="Cramps" value={typeof log.cramps === 'number' ? CRAMP_LABELS[log.cramps] : '—'} />
                           <Detail label="Flow" value={FLOW_LABELS[(log.flow ?? 'none') as keyof typeof FLOW_LABELS]} />
+                          {log.sleep_hours != null && (
+                            <Detail
+                              label="Sleep"
+                              value={`${log.sleep_hours}h${log.sleep_quality ? ` · ${SLEEP_LABELS[log.sleep_quality]}` : ''}`}
+                            />
+                          )}
+                          {log.water_glasses != null && (
+                            <Detail label="Water" value={`${log.water_glasses} glasses`} />
+                          )}
+                          {log.stress != null && (
+                            <Detail label="Stress" value={`${log.stress}/5 · ${STRESS_LABELS[log.stress - 1]}`} />
+                          )}
+                          {log.movement_minutes != null && (
+                            <Detail label="Movement" value={`${log.movement_minutes} minutes`} />
+                          )}
+                          {log.digestion && (
+                            <Detail
+                              label="Digestion"
+                              value={DIGESTION_OPTIONS.find((d) => d.key === log.digestion)?.label ?? '—'}
+                            />
+                          )}
+                          {log.libido && (
+                            <Detail
+                              label="Libido"
+                              value={LIBIDO_OPTIONS.find((d) => d.key === log.libido)?.label ?? '—'}
+                            />
+                          )}
+                          {log.weight_kg != null && <Detail label="Weight" value={`${log.weight_kg} kg`} />}
                         </div>
+                        {(log.supplements ?? []).length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {(log.supplements ?? []).map((name) => (
+                              <span
+                                key={name}
+                                className="rounded-full bg-sage-mist/70 px-2 py-0.5 text-[10px] text-botanical"
+                              >
+                                {name}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                         {symptomList.length > 0 && (
                           <div className="mt-3">
                             <p className="eyebrow mb-1.5">Symptoms</p>

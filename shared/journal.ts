@@ -101,7 +101,16 @@ export function hasContent(log: Partial<DailyLog> | null | undefined): boolean {
       log.acne ||
       log.breast_tenderness ||
       log.symptoms?.length ||
-      log.notes?.trim(),
+      log.notes?.trim() ||
+      log.water_glasses ||
+      log.sleep_hours ||
+      log.sleep_quality ||
+      log.stress ||
+      log.movement_minutes ||
+      log.supplements?.length ||
+      log.digestion ||
+      log.libido ||
+      log.weight_kg,
   )
 }
 
@@ -118,4 +127,13 @@ export const EMPTY_LOG: Omit<DailyLog, 'id' | 'user_id' | 'created_at' | 'update
   symptoms: [],
   flow: 'none',
   notes: null,
+  water_glasses: null,
+  sleep_hours: null,
+  sleep_quality: null,
+  stress: null,
+  movement_minutes: null,
+  supplements: [],
+  digestion: null,
+  libido: null,
+  weight_kg: null,
 }

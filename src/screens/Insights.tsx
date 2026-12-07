@@ -28,6 +28,7 @@ import {
 } from '@shared/insights'
 import { PHASES, confidenceCopy, confidenceLabel } from '@shared/cycle'
 import { MOODS } from '@shared/journal'
+import { SLEEP_LABELS, STRESS_LABELS, lifestyleAverages } from '@shared/lifestyle'
 import { formatShortDate } from '@shared/dates'
 
 const CHART = {
@@ -73,6 +74,8 @@ export function InsightsScreen() {
 
   const hasCycles = stats.periodsTracked > 0
   const hasLogs = dailyLogs.length > 0
+
+  const lifestyle = lifestyleAverages(dailyLogs)
 
   return (
     <div className="screen screen-pad-bottom">
@@ -347,6 +350,86 @@ export function InsightsScreen() {
             </section>
           )}
 
+          {/* Daily life */}
+          {lifestyle.days > 0 && (
+            <section className="mt-6 animate-card-in">
+              <SectionTitle
+                eyebrow={`Averaged over ${lifestyle.days} ${lifestyle.days === 1 ? 'day' : 'days'}`}
+                title="Daily life"
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <LifeStat
+                  icon={<Droplet size={12} />}
+                  label="Water"
+                  value={lifestyle.water != null ? `${lifestyle.water}` : '—'}
+                  unit="glasses/day"
+                  fill={lifestyle.water != null ? Math.min(1, lifestyle.water / 8) : 0}
+                />
+                <LifeStat
+                  icon={<Moon size={12} />}
+                  label="Sleep"
+                  value={lifestyle.sleep != null ? `${lifestyle.sleep}` : '—'}
+                  unit={
+                    lifestyle.topSleepQuality
+                      ? `${SLEEP_LABELS[lifestyle.topSleepQuality.quality].toLowerCase()}`
+                      : 'hours/night'
+                  }
+                  fill={lifestyle.sleep != null ? Math.min(1, lifestyle.sleep / 9) : 0}
+                />
+                <LifeStat
+                  icon={<Activity size={12} />}
+                  label="Movement"
+                  value={lifestyle.movement != null ? `${lifestyle.movement}` : '—'}
+                  unit="min/day"
+                  fill={lifestyle.movement != null ? Math.min(1, lifestyle.movement / 60) : 0}
+                />
+                <LifeStat
+                  icon={<Sparkles size={12} />}
+                  label="Stress"
+                  value={lifestyle.stress != null ? `${lifestyle.stress}` : '—'}
+                  unit={lifestyle.stress != null ? STRESS_LABELS[Math.round(lifestyle.stress) - 1] : '/5'}
+                  fill={lifestyle.stress != null ? lifestyle.stress / 5 : 0}
+                  invert
+                />
+              </div>
+
+              {lifestyle.supplements.length > 0 && (
+                <div className="card mt-2.5 p-4">
+                  <p className="text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                    Most taken
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {lifestyle.supplements.map((s) => (
+                      <span
+                        key={s.name}
+                        className="rounded-full bg-sage-mist/70 px-2.5 py-1 text-[11px] text-botanical"
+                      >
+                        {s.name} · {s.count}×
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {lifestyle.weight.latest != null && (
+                <div className="card mt-2.5 flex items-center justify-between p-4">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.12em] text-ink-muted">Latest weight</p>
+                    <p className="mt-1 font-display text-[1.3rem] leading-none tabular text-botanical">
+                      {lifestyle.weight.latest} <span className="text-[11px] text-ink-muted">kg</span>
+                    </p>
+                  </div>
+                  {lifestyle.weight.change != null && (
+                    <span className="text-[11px] text-ink-muted">
+                      {lifestyle.weight.change > 0 ? '+' : ''}
+                      {lifestyle.weight.change} kg since first entry
+                    </span>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Phase load */}
           {phases.length > 1 && (
             <section className="mt-6">
@@ -479,6 +562,42 @@ function ChartTip({
             </span>
           </p>
         ))}
+    </div>
+  )
+}
+
+/** Compact lifestyle figure with a soft progress bar underneath. */
+function LifeStat({
+  icon,
+  label,
+  value,
+  unit,
+  fill,
+  invert = false,
+}: {
+  icon: React.ReactNode
+  label: string
+  value: string
+  unit: string
+  fill: number
+  invert?: boolean
+}) {
+  return (
+    <div className="rounded-2xl border border-botanical/[0.07] bg-porcelain p-3.5">
+      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.1em] text-ink-muted">
+        <span className="text-botanical/70">{icon}</span>
+        {label}
+      </div>
+      <p className="mt-1.5 font-display text-[1.35rem] leading-none tabular text-botanical">{value}</p>
+      <p className="mt-1 text-[10px] text-ink-muted">{unit}</p>
+      <div className="mt-2 h-1 overflow-hidden rounded-full bg-botanical/[0.07]">
+        <div
+          className={`h-full rounded-full transition-[width] duration-700 ease-gentle ${
+            invert ? 'bg-terracotta/60' : 'bg-botanical/50'
+          }`}
+          style={{ width: `${Math.round(fill * 100)}%` }}
+        />
+      </div>
     </div>
   )
 }

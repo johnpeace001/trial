@@ -5,6 +5,7 @@
  */
 import { addDays, todayISO } from './dates'
 import type {
+  SleepQuality,
   CycleEntry,
   DailyLog,
   NotificationPreferences,
@@ -221,6 +222,30 @@ const LOG_SEEDS: DemoLogSeed[] = [
   },
 ]
 
+/**
+ * Deterministic lifestyle values for the demonstration account. Varying them by
+ * day keeps averages believable and makes the charts look like a real month
+ * rather than a flat line.
+ */
+function demoLifestyle(i: number) {
+  const water = [5, 6, 4, 7, 6, 8, 5, 3, 6, 7, 4, 5][i % 12]
+  const sleepHours = [6.5, 7, 5.5, 8, 7.5, 6, 8, 5, 6.5, 7, 6, 7.5][i % 12]
+  const qualities: SleepQuality[] = ['fair', 'good', 'restless', 'deep', 'good', 'fair', 'deep', 'broken']
+  const stress = [2, 2, 4, 1, 2, 3, 1, 4, 3, 2, 3, 2][i % 12]
+  const movement = [0, 35, 0, 45, 20, 0, 60, 0, 25, 0, 40, 30][i % 12]
+  return {
+    water_glasses: water,
+    sleep_hours: sleepHours,
+    sleep_quality: qualities[i % qualities.length],
+    stress,
+    movement_minutes: movement,
+    supplements: i % 3 === 0 ? ['Magnesium'] : i % 5 === 0 ? ['Iron'] : [],
+    digestion: i % 6 === 0 ? ('bloated' as const) : i % 4 === 0 ? ('sluggish' as const) : null,
+    libido: i % 5 === 0 ? ('low' as const) : i % 3 === 0 ? ('high' as const) : ('steady' as const),
+    weight_kg: null,
+  }
+}
+
 export function createDemoDailyLogs(): DailyLog[] {
   const now = new Date().toISOString()
   return LOG_SEEDS.map((seed, i) => ({
@@ -238,6 +263,7 @@ export function createDemoDailyLogs(): DailyLog[] {
     symptoms: seed.symptoms ?? [],
     flow: seed.flow,
     notes: seed.notes ?? null,
+    ...demoLifestyle(i),
     created_at: now,
     updated_at: now,
   }))

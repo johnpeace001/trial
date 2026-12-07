@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Loader2, Trash2 } from 'lucide-react'
-import type { DailyLog, MoodKey, SymptomKey } from '@shared/types'
+import { Droplet, Loader2, Minus, Move, Plus, Trash2 } from 'lucide-react'
+import type { DailyLog, DigestionKey, LibidoLevel, MoodKey, SleepQuality, SymptomKey } from '@shared/types'
 import { Sheet } from '@/components/ui/Sheet'
 import { SelectChip } from '@/components/ui/Chip'
 import { ScaleSlider } from '@/components/ui/Slider'
@@ -16,6 +16,15 @@ import {
   SYMPTOMS,
   hasContent,
 } from '@shared/journal'
+import {
+  DIGESTION_OPTIONS,
+  LIBIDO_OPTIONS,
+  SLEEP_MAX,
+  SLEEP_QUALITIES,
+  STRESS_LABELS,
+  SUPPLEMENT_SUGGESTIONS,
+  WATER_MAX,
+} from '@shared/lifestyle'
 import { formatLongDate, relativeDayLabel } from '@shared/dates'
 import { useApp } from '@/state/AppContext'
 import { useToast } from '@/state/toast'
@@ -221,6 +230,273 @@ export function JournalSheet({ open, onClose, date, existing }: JournalSheetProp
           </div>
         </section>
 
+        {/* ── Daily life ──────────────────────────────────────────────
+            Everything below is optional. It exists so patterns like "low sleep
+            before heavy days" become visible over time. */}
+        <section className="rounded-[1.5rem] border border-botanical/[0.07] bg-sage-mist/35 p-4">
+          <div className="flex items-baseline justify-between">
+            <p className="field-label !mb-0">Daily life</p>
+            <span className="text-[10.5px] uppercase tracking-[0.14em] text-ink-muted">Optional</span>
+          </div>
+
+          {/* Water */}
+          <div className="mt-4">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-[12.5px] text-ink-soft">
+                <Droplet size={13} className="text-botanical" /> Water
+              </span>
+              <span className="tabular text-[12.5px] text-botanical">
+                {draft.water_glasses ?? 0} {draft.water_glasses === 1 ? 'glass' : 'glasses'}
+              </span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {Array.from({ length: WATER_MAX + 1 }, (_, n) => {
+                const filled = (draft.water_glasses ?? 0) > n
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-label={`${n} glasses of water`}
+                    aria-pressed={(draft.water_glasses ?? 0) === n}
+                    onClick={() => patch({ water_glasses: n === 0 ? null : n })}
+                    className="group flex h-7 w-[22px] items-end justify-center rounded-md border border-botanical/10 transition active:scale-90"
+                  >
+                    <span
+                      className={`mb-[3px] w-[3.5px] rounded-full transition-all duration-300 ${
+                        filled ? 'h-[15px] bg-botanical/70' : 'h-[5px] bg-botanical/20'
+                      }`}
+                    />
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Sleep */}
+          <div className="mt-5">
+            <div className="flex items-center justify-between">
+              <span className="text-[12.5px] text-ink-soft">Sleep</span>
+              <span className="tabular text-[12.5px] text-botanical">
+                {draft.sleep_hours != null ? `${draft.sleep_hours}h` : '—'}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={SLEEP_MAX}
+              step={0.5}
+              value={draft.sleep_hours ?? 0}
+              aria-label="Hours slept"
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                patch({ sleep_hours: v === 0 ? null : v })
+              }}
+              className="range-sage mt-2 w-full"
+            />
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {SLEEP_QUALITIES.map((option) => (
+                <SelectChip
+                  key={option.key}
+                  selected={draft.sleep_quality === option.key}
+                  compact
+                  onClick={() =>
+                    patch({
+                      sleep_quality: draft.sleep_quality === option.key ? null : (option.key as SleepQuality),
+                    })
+                  }
+                >
+                  {option.label}
+                </SelectChip>
+              ))}
+            </div>
+          </div>
+
+          {/* Stress */}
+          <div className="mt-5">
+            <div className="flex items-center justify-between">
+              <span className="text-[12.5px] text-ink-soft">Stress</span>
+              <span className="text-[12.5px] text-botanical">
+                {draft.stress ? STRESS_LABELS[draft.stress - 1] : '—'}
+              </span>
+            </div>
+            <div className="mt-2 flex gap-1.5">
+              {[1, 2, 3, 4, 5].map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  aria-label={`Stress level ${level}, ${STRESS_LABELS[level - 1]}`}
+                  aria-pressed={draft.stress === level}
+                  onClick={() => patch({ stress: draft.stress === level ? null : level })}
+                  className={`h-9 flex-1 rounded-xl border text-[11px] transition-all duration-300 ${
+                    (draft.stress ?? 0) >= level
+                      ? 'border-transparent bg-botanical/15 text-botanical'
+                      : 'border-botanical/10 bg-porcelain/60 text-ink-muted'
+                  }`}
+                >
+                  {level}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Movement */}
+          <div className="mt-5">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-[12.5px] text-ink-soft">
+                <Move size={13} className="text-botanical" /> Movement
+              </span>
+              <span className="tabular text-[12.5px] text-botanical">
+                {draft.movement_minutes ? `${draft.movement_minutes} min` : '—'}
+              </span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {[0, 15, 30, 45, 60, 90].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  aria-pressed={(draft.movement_minutes ?? 0) === mins}
+                  onClick={() => patch({ movement_minutes: mins === 0 ? null : mins })}
+                  className={`rounded-full border px-3 py-1.5 text-[11.5px] transition-all duration-300 ${
+                    (draft.movement_minutes ?? 0) === mins
+                      ? 'border-transparent bg-botanical text-cream'
+                      : 'border-botanical/12 bg-porcelain/70 text-ink-soft'
+                  }`}
+                >
+                  {mins === 0 ? 'None' : `${mins}m`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Digestion + libido */}
+          <div className="mt-5 grid gap-4">
+            <div>
+              <span className="text-[12.5px] text-ink-soft">Digestion</span>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {DIGESTION_OPTIONS.map((option) => (
+                  <SelectChip
+                    key={option.key}
+                    selected={draft.digestion === option.key}
+                    compact
+                    onClick={() =>
+                      patch({
+                        digestion: draft.digestion === option.key ? null : (option.key as DigestionKey),
+                      })
+                    }
+                  >
+                    {option.label}
+                  </SelectChip>
+                ))}
+              </div>
+            </div>
+            <div>
+              <span className="text-[12.5px] text-ink-soft">Libido</span>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {LIBIDO_OPTIONS.map((option) => (
+                  <SelectChip
+                    key={option.key}
+                    selected={draft.libido === option.key}
+                    compact
+                    onClick={() =>
+                      patch({ libido: draft.libido === option.key ? null : (option.key as LibidoLevel) })
+                    }
+                  >
+                    {option.label}
+                  </SelectChip>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Supplements */}
+          <div className="mt-5">
+            <span className="text-[12.5px] text-ink-soft">Supplements or medication</span>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {[...new Set([...SUPPLEMENT_SUGGESTIONS, ...(draft.supplements ?? [])])].map((name) => {
+                const active = (draft.supplements ?? []).includes(name)
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      patch({
+                        supplements: active
+                          ? (draft.supplements ?? []).filter((s) => s !== name)
+                          : [...(draft.supplements ?? []), name],
+                      })
+                    }
+                    className={`rounded-full border px-3 py-1.5 text-[11.5px] transition-all duration-300 ${
+                      active
+                        ? 'border-transparent bg-botanical text-cream'
+                        : 'border-botanical/12 bg-porcelain/70 text-ink-soft'
+                    }`}
+                  >
+                    {name}
+                  </button>
+                )
+              })}
+            </div>
+            <SupplementInput
+              onAdd={(name) =>
+                patch({ supplements: [...new Set([...(draft.supplements ?? []), name])] })
+              }
+            />
+          </div>
+
+          {/* Weight */}
+          <div className="mt-5">
+            <div className="flex items-center justify-between">
+              <span className="text-[12.5px] text-ink-soft">Weight</span>
+              <span className="tabular text-[12.5px] text-botanical">
+                {draft.weight_kg != null ? `${draft.weight_kg} kg` : 'Not recorded'}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Decrease weight by 0.5 kg"
+                onClick={() =>
+                  patch({
+                    weight_kg:
+                      draft.weight_kg == null
+                        ? null
+                        : Math.max(30, Math.round((draft.weight_kg - 0.5) * 10) / 10),
+                  })
+                }
+                className="grid h-9 w-9 place-items-center rounded-xl border border-botanical/12 bg-porcelain/70 text-ink-soft transition active:scale-90"
+              >
+                <Minus size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => patch({ weight_kg: draft.weight_kg == null ? 68 : null })}
+                className="flex-1 rounded-xl border border-botanical/12 bg-porcelain/70 py-2 text-[11.5px] text-ink-muted transition hover:text-ink-soft"
+              >
+                {draft.weight_kg == null ? 'Add weight' : 'Clear'}
+              </button>
+              <button
+                type="button"
+                aria-label="Increase weight by 0.5 kg"
+                onClick={() =>
+                  patch({
+                    weight_kg:
+                      draft.weight_kg == null
+                        ? 68
+                        : Math.min(250, Math.round((draft.weight_kg + 0.5) * 10) / 10),
+                  })
+                }
+                className="grid h-9 w-9 place-items-center rounded-xl border border-botanical/12 bg-porcelain/70 text-ink-soft transition active:scale-90"
+              >
+                <Plus size={13} />
+              </button>
+            </div>
+            <p className="mt-2 text-[10.5px] leading-relaxed text-ink-muted">
+              Private to you. Never shared, never required.
+            </p>
+          </div>
+        </section>
+
         {/* Notes */}
         <TextArea
           label="A note to yourself"
@@ -272,5 +548,43 @@ export function JournalSheet({ open, onClose, date, existing }: JournalSheetProp
         </div>
       </div>
     </Sheet>
+  )
+}
+
+/** Free-text supplement entry, so the suggestions are never a cage. */
+function SupplementInput({ onAdd }: { onAdd(name: string): void }) {
+  const [value, setValue] = useState('')
+  const commit = () => {
+    const name = value.trim().slice(0, 32)
+    if (!name) return
+    onAdd(name)
+    setValue('')
+  }
+  return (
+    <div className="mt-2 flex gap-2">
+      <input
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            commit()
+          }
+        }}
+        placeholder="Something else…"
+        aria-label="Add a supplement or medication"
+        maxLength={32}
+        className="flex-1 rounded-xl border border-botanical/12 bg-porcelain/70 px-3 py-2 text-[12px] text-ink placeholder:text-ink-muted/70 focus:border-botanical/40 focus:outline-none"
+      />
+      <button
+        type="button"
+        onClick={commit}
+        disabled={!value.trim()}
+        aria-label="Add supplement"
+        className="grid h-9 w-9 place-items-center rounded-xl bg-botanical/10 text-botanical transition disabled:opacity-40 active:scale-90"
+      >
+        <Plus size={14} />
+      </button>
+    </div>
   )
 }

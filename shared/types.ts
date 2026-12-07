@@ -64,6 +64,10 @@ export interface CycleEntry {
   updated_at: string
 }
 
+export type SleepQuality = 'restless' | 'broken' | 'fair' | 'good' | 'deep'
+export type DigestionKey = 'normal' | 'sluggish' | 'bloated' | 'loose' | 'nauseous'
+export type LibidoLevel = 'low' | 'steady' | 'high'
+
 export interface DailyLog {
   id: string
   user_id: string
@@ -79,6 +83,24 @@ export interface DailyLog {
   symptoms: SymptomKey[]
   flow: FlowIntensity | 'none' | null
   notes: string | null
+
+  /* Lifestyle observations — all optional, all nullable. */
+  /** Glasses of water, 0–16. */
+  water_glasses: number | null
+  /** Hours slept, 0–14, halves allowed. */
+  sleep_hours: number | null
+  sleep_quality: SleepQuality | null
+  /** Perceived stress, 1–5 where 5 is most stressed. */
+  stress: number | null
+  /** Movement in minutes, 0–300. */
+  movement_minutes: number | null
+  /** Free-form tags, e.g. "magnesium", "iron tablet". */
+  supplements: string[]
+  digestion: DigestionKey | null
+  libido: LibidoLevel | null
+  /** Weight in kilograms, 30–250. Optional and always private. */
+  weight_kg: number | null
+
   created_at: string
   updated_at: string
 }
