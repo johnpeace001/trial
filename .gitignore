@@ -14,3 +14,6 @@ coverage
 .idea
 .vscode/*
 !.vscode/extensions.json
+
+# Locally assembled Netlify drop bundles (regenerate with npm run build)
+release/
