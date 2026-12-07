@@ -10,6 +10,8 @@ import {
   Clock,
   Download,
   FileJson,
+  FileText,
+  Share2,
   Globe2,
   History,
   Image as ImageIcon,
@@ -38,6 +40,8 @@ import { useToast } from '@/state/toast'
 import { usePushNotifications } from '@/hooks/usePushNotifications'
 import { useInstallPrompt } from '@/hooks/useInstallPrompt'
 import { preparePortrait } from '@/lib/image'
+import { openSummary } from '@/lib/summary'
+import { ShareManager } from '@/components/app/ShareManager'
 import { APP_VERSION, isBackendConfigured } from '@/lib/env'
 import { formatLongDate, formatShortDate, guessTimeZone, zoneOffsetLabel } from '@shared/dates'
 import { reminderCopy } from '@shared/notifications'
@@ -58,6 +62,9 @@ export function ProfileScreen() {
     removePortrait,
     signOut,
     today,
+    prediction,
+    dailyLogs,
+    cycleEntries,
     backendKind,
     backend,
   } = useApp()
@@ -81,6 +88,7 @@ export function ProfileScreen() {
   const [toggling, setToggling] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
 
   useEffect(() => {
     if (params.get('section') === 'notifications') setNotifOpen(true)
@@ -102,6 +110,19 @@ export function ProfileScreen() {
       setPhotoError(err instanceof Error ? err.message : 'That photograph could not be used.')
     } finally {
       setPhotoBusy(false)
+    }
+  }
+
+  const openDoctorSummary = () => {
+    const opened = openSummary({
+      profile,
+      prediction,
+      logs: dailyLogs,
+      cycles: cycleEntries,
+      today,
+    })
+    if (!opened) {
+      toast.push('Allow pop-ups for this site to open the summary', 'error')
     }
   }
 
@@ -382,6 +403,34 @@ export function ProfileScreen() {
             </div>
 
             <div className="divide-y divide-botanical/[0.06] rounded-3xl border border-botanical/[0.07] bg-porcelain px-4">
+              <SettingRow
+                icon={<Share2 size={14} />}
+                title="Share with someone"
+                description="A read-only view for a partner — revocable at any time"
+              >
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(true)}
+                  aria-label="Manage shared companion links"
+                  className="text-[11.5px] font-medium text-botanical"
+                >
+                  Manage
+                </button>
+              </SettingRow>
+              <SettingRow
+                icon={<FileText size={14} />}
+                title="Summary for your doctor"
+                description="A one-page printable overview of your cycles"
+              >
+                <button
+                  type="button"
+                  onClick={openDoctorSummary}
+                  aria-label="Open a printable summary for my doctor"
+                  className="text-[11.5px] font-medium text-botanical"
+                >
+                  Open
+                </button>
+              </SettingRow>
               <SettingRow
                 icon={<FileJson size={14} />}
                 title="Export your data"
@@ -782,6 +831,8 @@ export function ProfileScreen() {
           toast.push('Signed out', 'info')
         }}
       />
+
+      <ShareManager open={shareOpen} onClose={() => setShareOpen(false)} />
 
       <button type="button" className="sr-only" onClick={() => setPreviewOpen(false)} aria-hidden>
         <X size={1} />

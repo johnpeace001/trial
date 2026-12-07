@@ -17,7 +17,25 @@ import {
   predictCycle,
 } from '@shared/cycle'
 import { computeReminderTime, isDue, reminderCopy } from '@shared/notifications'
-import type { CycleEntry } from '@shared/types'
+import type { CycleEntry, DailyLog } from '@shared/types'
+import { EMPTY_LOG } from '@shared/journal'
+import { predictCycle as predict } from '@shared/cycle'
+import {
+  DEFAULT_SHARE_PERMISSIONS,
+  createShareToken,
+  enabledCount,
+  projectSharedView,
+  shareState,
+  type ShareLink,
+} from '@shared/share'
+
+/** A prediction with nothing known — tests override only what they care about. */
+const EMPTY_PREDICTION = predict({
+  entries: [],
+  typicalCycleLength: null,
+  typicalPeriodLength: null,
+  today: '2026-01-01',
+})
 
 const entry = (start: string, end: string | null, spotting = false): CycleEntry => ({
   id: start,
@@ -252,5 +270,100 @@ describe('demo data integrity', () => {
     expect(p.intervalsObserved).toBeGreaterThanOrEqual(5)
     expect(p.nextPeriodStart).not.toBeNull()
     expect(p.confidence).not.toBe('none')
+  })
+})
+
+/* ── Companion sharing ────────────────────────────────────────────────────
+   These encode the promise made in the UI: a link is read-only, it exposes
+   only what was chosen, and nothing sensitive can leak through it. */
+
+describe('companion sharing', () => {
+  const link = (over: Partial<ShareLink> = {}): ShareLink => ({
+    id: 'l1',
+    token: 'abcdefghijkmnpqrst',
+    user_id: 'u1',
+    recipient_label: 'Yemi',
+    permissions: {
+      ...DEFAULT_SHARE_PERMISSIONS,
+      moodTrend: false,
+      energyTrend: false,
+      symptoms: false,
+      notes: false,
+    },
+    expires_at: null,
+    revoked_at: null,
+    created_at: '2026-01-01T00:00:00.000Z',
+    last_viewed_at: null,
+    ...over,
+  })
+
+  it('generates tokens from the CSPRNG with enough entropy', () => {
+    const token = createShareToken()
+    expect(token).toHaveLength(16)
+    // 32-symbol alphabet: 5 bits/char × 16 = 80 bits minimum, and the characters
+    // are URL-safe and free of look-alikes (l, o, 0, 1).
+    expect(token).toMatch(/^[a-z2-9]{16}$/)
+    expect(new Set([createShareToken(), createShareToken(), createShareToken()]).size).toBe(3)
+  })
+
+  it('never exposes notes, weight or free text, whatever the permissions say', () => {
+    const view = projectSharedView(
+      // A malicious or stale row that tries to enable notes.
+      link({ permissions: { ...DEFAULT_SHARE_PERMISSIONS, notes: true as never } }),
+      {
+        ownerName: 'Amara Okafor',
+        prediction: {
+          ...EMPTY_PREDICTION,
+          currentCycleDay: 12,
+          daysUntilNextPeriod: 16,
+          nextPeriodStart: '2026-02-01',
+          confidence: 'high',
+        },
+        logs: [
+          { ...EMPTY_LOG, log_date: '2026-01-20', weight_kg: 68, notes: 'private thought' } as DailyLog,
+        ],
+        phase: null,
+      },
+    )
+    const serialised = JSON.stringify(view)
+    expect(serialised).not.toContain('private thought')
+    expect(serialised).not.toContain('68')
+    // Only a first name survives.
+    expect(view.ownerName).toBe('Amara')
+  })
+
+  it('respects each permission independently', () => {
+    const source = {
+      ownerName: 'Amara Okafor',
+      prediction: { ...EMPTY_PREDICTION, currentCycleDay: 12, daysUntilNextPeriod: 16, nextPeriodStart: '2026-02-01' },
+      logs: [],
+      phase: null,
+    }
+    const off = projectSharedView(
+      link({ permissions: { ...DEFAULT_SHARE_PERMISSIONS, cycleDay: false, phase: false, nextPeriod: false } }),
+      source,
+    )
+    expect(off.cycleDay).toBeNull()
+    expect(off.phaseLabel).toBeNull()
+    expect(off.nextPeriodStart).toBeNull()
+    expect(off.daysUntilNextPeriod).toBeNull()
+  })
+
+  it('reports expired and revoked links as inactive', () => {
+    const now = new Date('2026-03-01T12:00:00.000Z')
+    expect(shareState(link(), now)).toBe('active')
+    expect(shareState(link({ expires_at: '2026-02-01T00:00:00.000Z' }), now)).toBe('expired')
+    expect(shareState(link({ revoked_at: '2026-02-01T00:00:00.000Z' }), now)).toBe('revoked')
+    // A revoked link stays revoked even if it was also expiring.
+    expect(
+      shareState(link({ revoked_at: '2026-02-01T00:00:00.000Z', expires_at: '2026-02-01T00:00:00.000Z' }), now),
+    ).toBe('revoked')
+  })
+
+  it('counts chosen details so an empty link can be blocked', () => {
+    expect(enabledCount(DEFAULT_SHARE_PERMISSIONS)).toBe(3)
+    expect(
+      enabledCount({ ...DEFAULT_SHARE_PERMISSIONS, cycleDay: false, phase: false, nextPeriod: false }),
+    ).toBe(0)
   })
 })

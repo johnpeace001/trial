@@ -37,6 +37,7 @@ import {
 import { addDays, todayISO } from '@shared/dates'
 import { predictCycle } from '@shared/cycle'
 import { computeReminderTime, reminderCopy, reminderDedupeKey } from '@shared/notifications'
+import { createShareToken, type ShareLink } from '@shared/share'
 
 export interface AuthUser {
   id: string
@@ -105,6 +106,15 @@ export interface Backend {
   /** Erase all health records but keep the login (used by "delete everything"). */
   deleteAllData(userId: string): Promise<void>
 
+  /* Companion links — read-only, revocable, subset-only. */
+  listShareLinks(userId: string): Promise<ShareLink[]>
+  createShareLink(
+    userId: string,
+    input: Pick<ShareLink, 'recipient_label' | 'permissions' | 'expires_at'>,
+  ): Promise<ShareLink>
+  revokeShareLink(userId: string, id: string): Promise<void>
+  deleteShareLink(userId: string, id: string): Promise<void>
+
   uploadAvatar(userId: string, file: File): Promise<{ path: string; url: string | null }>
   removeAvatar(userId: string, path: string | null): Promise<void>
   resolveAvatarUrl(path: string | null): Promise<string | null>
@@ -134,6 +144,8 @@ interface DemoData {
   prefs: NotificationPreferences
   subscriptions: PushSubscriptionRecord[]
   notifications: ScheduledNotification[]
+  /** Companion links. Absent on data seeded before sharing existed. */
+  shares?: ShareLink[]
 }
 
 function seedDemoData(accountId: string, email: string, preferredName: string): DemoData {
@@ -693,6 +705,48 @@ class DemoBackend implements Backend {
     return data.profile.avatar_url ?? null
   }
 
+  /* ── Companion links (demo) ─────────────────────────────────────────── */
+
+  async listShareLinks(): Promise<ShareLink[]> {
+    const { data } = this.require()
+    return [...(data.shares ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  }
+
+  async createShareLink(
+    _userId: string,
+    input: Pick<ShareLink, 'recipient_label' | 'permissions' | 'expires_at'>,
+  ): Promise<ShareLink> {
+    const { account, data } = this.require()
+    const link: ShareLink = {
+      id: uid(),
+      token: createShareToken(),
+      user_id: account.id,
+      recipient_label: input.recipient_label.trim().slice(0, 40) || 'Companion',
+      permissions: { ...input.permissions, notes: false },
+      expires_at: input.expires_at,
+      revoked_at: null,
+      created_at: new Date().toISOString(),
+      last_viewed_at: null,
+    }
+    data.shares = [link, ...(data.shares ?? [])]
+    this.writeData(account, data)
+    return link
+  }
+
+  async revokeShareLink(_userId: string, id: string): Promise<void> {
+    const { account, data } = this.require()
+    data.shares = (data.shares ?? []).map((s) =>
+      s.id === id ? { ...s, revoked_at: new Date().toISOString() } : s,
+    )
+    this.writeData(account, data)
+  }
+
+  async deleteShareLink(_userId: string, id: string): Promise<void> {
+    const { account, data } = this.require()
+    data.shares = (data.shares ?? []).filter((s) => s.id !== id)
+    this.writeData(account, data)
+  }
+
   registerDeviceWake(): void {
     // Local demo: the scheduled row is materialised in the notification history
     // when the app next opens. Real delivery is handled by the Netlify cron.
@@ -1067,6 +1121,52 @@ class SupabaseBackend implements Backend {
 
   registerDeviceWake(): void {
     // The Netlify scheduled function is the reliable delivery path.
+  }
+
+  /* ── Companion links (Supabase) ─────────────────────────────────────── */
+
+  async listShareLinks(userId: string): Promise<ShareLink[]> {
+    const { data, error } = await this.client
+      .from('share_links')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+    if (error) throw new ApiError(error.message, 400, error.code)
+    return (data ?? []) as ShareLink[]
+  }
+
+  async createShareLink(
+    userId: string,
+    input: Pick<ShareLink, 'recipient_label' | 'permissions' | 'expires_at'>,
+  ): Promise<ShareLink> {
+    const { data, error } = await this.client
+      .from('share_links')
+      .insert({
+        user_id: userId,
+        token: createShareToken(),
+        recipient_label: input.recipient_label.trim().slice(0, 40) || 'Companion',
+        // notes is pinned false server-side too; see migration 0003.
+        permissions: { ...input.permissions, notes: false },
+        expires_at: input.expires_at,
+      })
+      .select('*')
+      .single()
+    if (error || !data) throw new ApiError(error?.message ?? 'Could not create the link.', 400)
+    return data as ShareLink
+  }
+
+  async revokeShareLink(userId: string, id: string): Promise<void> {
+    const { error } = await this.client
+      .from('share_links')
+      .update({ revoked_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('user_id', userId)
+    if (error) throw new ApiError(error.message, 400, error.code)
+  }
+
+  async deleteShareLink(userId: string, id: string): Promise<void> {
+    const { error } = await this.client.from('share_links').delete().eq('id', id).eq('user_id', userId)
+    if (error) throw new ApiError(error.message, 400, error.code)
   }
 }
 

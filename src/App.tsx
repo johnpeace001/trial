@@ -11,6 +11,7 @@ import { InsightsScreen } from '@/screens/Insights'
 import { ProfileScreen } from '@/screens/Profile'
 import { useApp } from '@/state/AppContext'
 import { SyncSubscriptionWatcher } from '@/components/app/SyncSubscriptionWatcher'
+import { SharedViewScreen } from '@/screens/SharedView'
 
 /** One splash per app session (not on every internal navigation). */
 let splashShown = false
@@ -28,6 +29,13 @@ export default function App() {
 
   if (status === 'booting' && !showSplash && !enteredAuth) {
     // Session still restoring off a deep link — hold the splash rather than flash auth.
+  }
+
+  // A companion link is public: it must not wait for the splash, the session or
+  // onboarding, and it must not redirect a signed-out visitor to /auth.
+  const shareMatch = location.pathname.match(/^\/s\/([A-Za-z0-9]+)\/?$/)
+  if (shareMatch) {
+    return <SharedViewScreen token={shareMatch[1]} />
   }
 
   if (showSplash) {

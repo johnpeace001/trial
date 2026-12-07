@@ -67,7 +67,7 @@ Any account you create in demonstration mode is stored only in that browser’s
 | `npm run build` | Type-check (`tsc --noEmit`) then production build to `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run typecheck` | Types only |
-| `npm test` | Vitest: domain maths + full UI navigation suite (43 tests) |
+| `npm test` | Vitest: domain maths + full UI navigation suite (48 tests) |
 
 ---
 
@@ -190,6 +190,7 @@ written to the notification history.
 | `/journal` | Daily journal |
 | `/insights` | Charts and patterns |
 | `/profile` | Portrait, reminders, privacy, account |
+| `/s/:token` | **Public** read-only companion view — no session, no splash |
 | `/auth` | Splash → authentication |
 | `/onboarding` | New-account setup |
 
@@ -281,6 +282,34 @@ put the **private** key in `VAPID_PRIVATE_KEY` only. Set `VAPID_SUBJECT` to a
 - **Notification opt-out** at any time, plus quiet hours and a privacy-first
   default wording.
 
+**Companion links (`/s/:token`)**
+
+A partner view is a *lens*, never an account. It is read-only from the database
+upwards, and three independent layers must all agree before a field is sent:
+
+1. **The link's own permissions** — she toggles each field individually.
+2. **An allow-list in `projectSharedView`** — the payload is *built* from named
+   fields, so nothing absent from the list can be serialised.
+3. **The SQL the endpoint runs** — it does not even `select` notes, weight,
+   severity scores or journal text. There is no code path that could include
+   them, even after a future edit.
+
+Also enforced:
+
+- **Revocable and expiring.** Withdraw access instantly, or bound it to 7/30/90
+  days. Expired and revoked tokens return `404`, not `403`, so a stranger
+  probing tokens learns nothing.
+- **Unguessable.** 80+ bits of `crypto.getRandomValues` output in a 32-character
+  alphabet, with `share_links_token_shape` guarding the format in Postgres.
+- **No anonymous SQL access.** `share_links` has RLS with policies for the owner
+  only; the public path goes through a `SECURITY DEFINER` function callable by
+  the service role alone, and the function is revoked from `anon` and
+  `authenticated`.
+- **Never cached or indexed.** `Cache-Control: no-store` and `X-Robots-Tag:
+  noindex` on every response.
+- **Notes and weight are not shareable at all** — the `SharePermissions` type
+  pins `notes: false`, so the option cannot be turned on by accident.
+
 **Medical disclaimers, repeated in the UI where it matters**
 
 - EVORA is a wellness journal, **not a medical device**. It does not diagnose,
@@ -293,7 +322,32 @@ put the **private** key in `VAPID_PRIVATE_KEY` only. Set `VAPID_SUBJECT` to a
 
 ---
 
-## 12. Project map
+## 12. Daily life and exports
+
+**The journal records more than symptoms.** Water, sleep hours and quality,
+stress, movement, digestion, libido, supplements and an optional weight entry
+live behind one `Optional` heading. Every field is nullable, so a missing day is
+missing — never zero — and every average in Insights stays honest as a result.
+See `shared/lifestyle.ts`; the columns and their range/enum constraints are in
+`supabase/migrations/0002_daily_life.sql`.
+
+**Two exports, two purposes.**
+
+- *JSON* (`Profile → Export`) — the complete machine-readable record, built
+  server-side on a connected deployment.
+- *Printable summary* (`Profile → Summary for your doctor`) — a one-page A4
+  document with cycle history, averages, symptom frequency and the last
+  fourteen check-ins. It opens a styled window and calls `print()`, so the user
+  saves it as a PDF through the system dialog.
+
+The second deliberately avoids a PDF dependency: the bundle already carries a
+service worker, and a PDF library would add ~300 KB to make the same artefact.
+Generation happens entirely in the browser — nothing is uploaded, and the print
+window is discarded afterwards.
+
+---
+
+## 13. Project map
 
 ```
 shared/                 domain logic shared by app + functions
@@ -331,14 +385,16 @@ is a single guard in `createBackend()`.
 
 ---
 
-## 13. Verified behaviour
+## 14. Verified behaviour
 
-`npm test` runs 43 checks:
+`npm test` runs 48 checks:
 
 - **Domain** — local-calendar date maths across DST and month boundaries, median
   cycle estimation, outlier rejection, phase and ovulation estimation, confidence
   labelling, overdue detection, 24-hour lead timing, 25-hour look-ahead, privacy
-  wording, and integrity of the demo dataset.
+  wording, integrity of the demo dataset, and the companion-link boundary
+  (token entropy, permission isolation, and proof that notes and weight cannot
+  appear in a shared payload).
 - **Interface** — splash → auth transition, demo sign-in to the personalised
   dashboard, session restore that skips authentication, navigation across all
   five tabs, recording a period with live recalculation, writing a journal
