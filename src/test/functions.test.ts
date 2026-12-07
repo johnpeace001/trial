@@ -137,7 +137,7 @@ function seed(estimatedStart: string, sentLog: string[]) {
         {
           id: USER,
           email: 'a@example.com',
-          preferred_name: 'Amara',
+          preferred_name: 'Ada',
           avatar_url: null,
           avatar_path: null,
           timezone: 'Africa/Lagos',
@@ -421,5 +421,51 @@ describe('quiet hours never reduce notice', () => {
     const leadHours =
       (localStartDay.getTime() - new Date(String(row.send_at)).getTime()) / 3_600_000
     expect(leadHours).toBeGreaterThanOrEqual(36)
+  })
+})
+
+describe('invite-signup function', () => {
+  const makeEvent = (body: unknown, method = 'POST') =>
+    ({
+      httpMethod: method,
+      headers: { origin: 'https://evora.app' },
+      body: JSON.stringify(body),
+    }) as never
+
+  it('refuses every sign-up when no invite code is configured', async () => {
+    delete process.env.EVORA_INVITE_CODE
+    vi.resetModules()
+    process.env.SUPABASE_URL = 'https://example.supabase.co'
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-key'
+    const { handler } = await import('../../netlify/functions/invite-signup')
+    const res = await handler(
+      makeEvent({ email: 'a@b.co', password: 'longenough', inviteCode: 'anything' }),
+      {} as never,
+      () => undefined,
+    )
+    expect(res?.statusCode).toBe(503)
+    expect(String(res?.body)).toMatch(/closed/i)
+  })
+
+  it('rejects a wrong code without creating a user', async () => {
+    vi.resetModules()
+    process.env.SUPABASE_URL = 'https://example.supabase.co'
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-key'
+    process.env.EVORA_INVITE_CODE = 'the-real-code-123'
+
+    const createUser = vi.fn()
+    vi.doMock('@supabase/supabase-js', () => ({
+      createClient: () => ({ auth: { admin: { createUser } }, from: vi.fn() }),
+    }))
+
+    const { handler } = await import('../../netlify/functions/invite-signup')
+    const res = await handler(
+      makeEvent({ email: 'a@b.co', password: 'longenough', inviteCode: 'wrong-code-999' }),
+      {} as never,
+      () => undefined,
+    )
+    expect(res?.statusCode).toBe(403)
+    expect(createUser).not.toHaveBeenCalled()
+    vi.doUnmock('@supabase/supabase-js')
   })
 })

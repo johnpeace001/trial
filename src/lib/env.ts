@@ -1,7 +1,7 @@
 /**
  * Environment access. Public values only — anything secret lives in Netlify
  * Functions (see netlify/functions). Guarded so the app still runs with an
- * empty `.env` in demonstration mode.
+ * empty `.env`, the app runs on the device backend instead.
  */
 
 function read(key: string): string {

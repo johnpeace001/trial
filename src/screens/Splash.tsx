@@ -5,9 +5,8 @@ import { useApp } from '@/state/AppContext'
 import { greeting } from '@/lib/greeting'
 
 const SPLASH_MS = 2100
-const DEMO_PORTRAIT = '/icons/splash-portrait-lg.jpg'
-/** Fictional placeholder bundled with the demo build only. */
-const DEMO_AVATAR = '/icons/demo-avatar.jpg'
+/** Editorial portrait shown when the signed-in person has no photograph yet. */
+const SPLASH_PORTRAIT = '/icons/splash-portrait-lg.jpg'
 
 interface SplashProps {
   onDone(): void
@@ -48,9 +47,9 @@ export function Splash({ onDone, holdUntilReady = false }: SplashProps) {
     }
   }, [cachedOwner])
 
-  // The demo account ships with a fictional placeholder portrait; a real
-  // account only ever shows her privately-cached or signed photograph.
-  const portrait = localPhoto ?? avatarUrl ?? (backendKind === 'demo' ? DEMO_AVATAR : null)
+  // Only her own photograph — cached privately or signed from storage. The
+  // branded portrait is a fallback, never another person's face.
+  const portrait = localPhoto ?? avatarUrl ?? null
   const name = profile?.preferred_name?.trim() || null
 
   // Independent, calm progress pips for the 2-second hold.
@@ -128,7 +127,7 @@ export function Splash({ onDone, holdUntilReady = false }: SplashProps) {
             />
             <div className="relative mx-auto aspect-[4/5] w-[86%] animate-rise-slow overflow-hidden rounded-[2.25rem] bg-sage-mist shadow-[0_30px_60px_-30px_rgba(69,91,73,0.45)] ring-1 ring-white/60 [animation-delay:120ms]">
               <img
-                src={portrait ?? DEMO_PORTRAIT}
+                src={portrait ?? SPLASH_PORTRAIT}
                 srcSet={
                   portrait
                     ? undefined

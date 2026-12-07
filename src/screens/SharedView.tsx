@@ -13,7 +13,7 @@ import { Disclaimer } from '@/components/ui/Misc'
  * What a companion sees at /s/:token.
  *
  * This screen is public: it never assumes a session and it renders nothing that
- * is not in the payload. In demonstration mode the token is resolved against
+ * is not in the payload. On a device-only install the token is resolved against
  * local storage; on a connected deployment it goes through the server function,
  * which is the only party that can read the link row.
  */
@@ -36,7 +36,7 @@ export function SharedViewScreen({ token }: { token: string }) {
           return
         }
 
-        // Demonstration mode: resolve locally. The same permission rules apply.
+        // Device-only install: resolve locally. The same permission rules apply.
         const backend = createBackend()
         const session = await backend.getSession()
         const owner = session.user ?? null

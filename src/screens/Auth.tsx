@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
-  Leaf,
+  KeyRound,
   Lock,
   Mail,
   Sparkles,
@@ -21,8 +21,7 @@ import {
   validateName,
   validatePassword,
 } from '@/lib/validation'
-import { isBackendConfigured } from '@/lib/env'
-import { DEMO_EMAIL, DEMO_PASSWORD } from '@shared/demo'
+import { INVITE_HINT, inviteConfigured } from '@shared/invite'
 
 type Mode = 'signin' | 'signup' | 'forgot' | 'reset' | 'check-email'
 
@@ -30,7 +29,6 @@ export function AuthScreen() {
   const {
     signIn,
     signUp,
-    signInDemo,
     requestPasswordReset,
     updatePassword,
     status,
@@ -52,7 +50,8 @@ export function AuthScreen() {
   const [errors, setErrors] = useState<Record<string, string | null>>({})
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-  const [demoBusy, setDemoBusy] = useState(false)
+  const [inviteCode, setInviteCode] = useState('')
+  const [pendingEmail, setPendingEmail] = useState('')
 
   useEffect(() => {
     if (status === 'ready' || status === 'onboarding') navigate('/', { replace: true })
@@ -75,6 +74,11 @@ export function AuthScreen() {
       next.email = validateEmail(email)
       next.password = validatePassword(password, { strict: true })
       next.confirm = confirm !== password ? 'Those passwords do not match.' : null
+      next.inviteCode = inviteConfigured
+        ? inviteCode.trim()
+          ? null
+          : 'Enter your invite code.'
+        : 'Sign-ups are closed on this deployment.'
     } else if (mode === 'signin') {
       next.email = validateEmail(email)
       next.password = password ? null : 'Please enter your password.'
@@ -83,6 +87,11 @@ export function AuthScreen() {
     } else if (mode === 'reset') {
       next.password = validatePassword(password, { strict: true })
       next.confirm = confirm !== password ? 'Those passwords do not match.' : null
+      next.inviteCode = inviteConfigured
+        ? inviteCode.trim()
+          ? null
+          : 'Enter your invite code.'
+        : 'Sign-ups are closed on this deployment.'
     }
 
     setErrors(next)
@@ -91,9 +100,10 @@ export function AuthScreen() {
     setBusy(true)
     try {
       if (mode === 'signup') {
-        const result = await signUp({ email, password, preferredName })
+        const result = await signUp({ email, password, preferredName, inviteCode })
         if (result.needsEmailConfirmation) {
           setMode('check-email')
+          setPendingEmail(email)
         } else {
           toast.push('Your space is ready')
           navigate('/', { replace: true })
@@ -103,6 +113,8 @@ export function AuthScreen() {
         toast.push('Welcome back')
         navigate('/', { replace: true })
       } else if (mode === 'forgot') {
+        // Nothing here reveals whether the address has an account: a missing
+        // account resolves silently, exactly like a real one.
         await requestPasswordReset(email)
         toast.push('If that email has an account, a reset link is on its way.', 'info')
         setMode('signin')
@@ -118,19 +130,6 @@ export function AuthScreen() {
     }
   }
 
-  const enterDemo = async () => {
-    setDemoBusy(true)
-    setFormError(null)
-    try {
-      await signInDemo()
-      navigate('/', { replace: true })
-    } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Demo unavailable.')
-    } finally {
-      setDemoBusy(false)
-    }
-  }
-
   if (mode === 'check-email') {
     return (
       <AuthShell>
@@ -142,7 +141,8 @@ export function AuthScreen() {
             One small step
           </h1>
           <p className="mt-3 max-w-[19rem] text-[13.5px] leading-relaxed text-ink-soft">
-            We’ve sent a confirmation link to <span className="text-botanical">{email}</span>.
+            We’ve sent a confirmation link to{' '}
+            <span className="text-botanical">{pendingEmail || email}</span>.
             Open it, then come back and sign in to begin your onboarding.
           </p>
           <button
@@ -181,7 +181,7 @@ export function AuthScreen() {
         {mode === 'signup' && (
           <TextField
             label="What should EVORA call you?"
-            placeholder="Amara"
+            placeholder="e.g. Ada"
             value={preferredName}
             onChange={(e) => setPreferredName(e.target.value)}
             error={errors.preferredName}
@@ -252,6 +252,20 @@ export function AuthScreen() {
           />
         )}
 
+        {mode === 'signup' && (
+          <TextField
+            label="Invite code"
+            value={inviteCode}
+            onChange={(e) => setInviteCode(e.target.value)}
+            error={errors.inviteCode}
+            placeholder="The code you were given"
+            autoComplete="off"
+            spellCheck={false}
+            icon={<KeyRound size={15} strokeWidth={1.7} />}
+            hint={inviteConfigured ? undefined : 'Sign-ups are closed on this deployment.'}
+          />
+        )}
+
         {formError && (
           <div
             role="alert"
@@ -303,29 +317,12 @@ export function AuthScreen() {
             </button>
           )}
 
-          {!isBackendConfigured && (
-            <div className="mt-5 rounded-3xl border border-sage/40 bg-sage-mist/70 p-4">
-              <div className="flex items-start gap-2.5">
-                <Leaf size={15} className="mt-0.5 shrink-0 text-botanical" strokeWidth={1.7} />
-                <div>
-                  <p className="text-[12px] font-medium text-botanical">Demonstration mode</p>
-                  <p className="mt-1 text-[11.5px] leading-relaxed text-botanical/75">
-                    Supabase is not connected yet, so EVORA is running with fictional demo data kept
-                    only in this browser. Step inside a fully populated example space.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={enterDemo}
-                    disabled={demoBusy}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-botanical px-3.5 py-2 text-[11.5px] font-medium text-cream transition hover:bg-botanical-800 disabled:opacity-50"
-                  >
-                    {demoBusy ? <LoadingDots /> : <>Explore Amara’s demo <ArrowRight size={13} /></>}
-                  </button>
-                  <p className="mt-2 text-[10.5px] leading-relaxed text-botanical/50">
-                    {DEMO_EMAIL} · {DEMO_PASSWORD}
-                  </p>
-                </div>
-              </div>
+          {mode === 'signup' && (
+            <div className="mt-5 rounded-2xl border border-botanical/[0.08] bg-sage-mist/40 px-3.5 py-3">
+              <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-botanical">
+                <KeyRound size={12} /> Invite only
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-botanical/70">{INVITE_HINT}</p>
             </div>
           )}
         </div>

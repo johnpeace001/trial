@@ -7,10 +7,18 @@ cycle tracking, daily health journaling and genuinely gentle advance reminders.
 It is built for one woman first — her name, her portrait, her rhythm — on an
 architecture that scales to more accounts without changing the interface.
 
-This is a working prototype: the entire product is navigable today. With no
-backend configured it runs in **demonstration mode** against fictional data kept
-in the browser. Point it at a Supabase project and Netlify deployment and the
-same screens persist to real, private, per-account storage with real Web Push.
+There is no sample or fictional content in this build. Every account is real, every
+entry belongs to the person who wrote it, and sign-up is invite-only.
+
+Two storage modes, one interface:
+
+- **Supabase configured** — hosted auth, Postgres with row-level security,
+  private storage and cross-device sync.
+- **No Supabase configured** — the *device* backend: real accounts, real
+  passwords (PBKDF2-SHA256, 210k iterations), real data held in this browser.
+  It works offline and survives reloads, but it does not follow her to another
+  phone. The interface says so, and moving to Supabase is configuration, not a
+  rewrite.
 
 ---
 
@@ -43,21 +51,23 @@ Supabase (auth, Postgres, storage) · Netlify Functions (incl. scheduled functio
 
 ```bash
 npm install
-cp .env.example .env      # optional — EVORA works without it
+cp .env.example .env      # set VITE_INVITE_CODE at minimum
 npm run dev               # http://localhost:5173
 ```
 
-You will land on the splash, then authentication. In demonstration mode the
-sign-in screen offers **“Explore Amara’s demo”**, a fully populated fictional
-account (seven months of cycles, twelve journal entries, a scheduled reminder).
+You will land on the splash, then the sign-in screen. Create an account with the
+invite code from your `.env`; nothing is pre-seeded, so the app starts genuinely
+empty and fills as you use it.
 
 ```bash
-# demo credentials, if you prefer to type them
-amara@evora.demo / evora-demo-2026
+# .env — sign-ups are closed without this
+VITE_INVITE_CODE="choose-a-long-code"
 ```
 
-Any account you create in demonstration mode is stored only in that browser’s
-`localStorage`. Nothing is uploaded.
+The browser copy of the code is a convenience, not the gate. On a hosted deploy
+`EVORA_INVITE_CODE` is checked server-side by `/api/invite-signup`, which creates
+accounts with the admin API — so calling Supabase's public sign-up endpoint
+directly gets you nothing.
 
 ### Scripts
 
@@ -67,7 +77,7 @@ Any account you create in demonstration mode is stored only in that browser’s
 | `npm run build` | Type-check (`tsc --noEmit`) then production build to `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run typecheck` | Types only |
-| `npm test` | Vitest: domain maths + full UI navigation suite (49 tests) |
+| `npm test` | Vitest: domain maths, invite gate, sharing boundary, UI suite (51 tests) |
 
 ---
 
@@ -104,7 +114,7 @@ fixed five-tab bottom bar.
 The photograph shown on the splash is resolved in this order — never from a public URL:
 
 ```
-IndexedDB launch cache (device only)  →  signed private Supabase URL  →  bundled demo portrait
+IndexedDB launch cache (device only)  →  signed private Supabase URL  →  branded portrait
 ```
 
 Uploads are re-encoded in the browser (`src/lib/image.ts`) to ≤1400 px JPEG,
@@ -175,9 +185,9 @@ Period-specific text only appears if she explicitly chooses "Clear about the
 period", and even then it says *estimated* and *never a promise*.
 
 **Test it:** Profile → Reminders → **Test**. Connected deployments send a real
-push through `send-test-notification.ts`; demonstration mode delivers through the
-service worker locally so the flow is visible end to end. Every attempt is
-written to the notification history.
+push through `send-test-notification.ts`; the device backend delivers through the
+service worker locally, which still proves permission and display work on that
+handset. Every attempt is written to the notification history.
 
 ---
 
@@ -318,7 +328,9 @@ Also enforced:
   guarantees that menstruation will begin.
 - Fertile-window and ovulation estimates are for awareness only and are
   **not a method of contraception**.
-- All bundled data is fictional and lives in `shared/demo.ts`.
+- There is no bundled or seeded health data anywhere in this build. A new
+  account starts empty by construction (`shared/defaults.ts`), and any legacy
+  keys from the earlier build are erased from `localStorage` on first launch.
 
 ---
 
@@ -356,10 +368,13 @@ shared/                 domain logic shared by app + functions
   notifications.ts      reminder timing rules + privacy wording
   journal.ts            moods, symptoms, flow, summaries
   insights.ts           chart/statistics derivations
-  types.ts, demo.ts     domain model + fictional dataset
+  types.ts              domain model
+  defaults.ts           the shape of an empty, real account
+  invite.ts             invite gate + single-use ledger
+  wellness.ts           editorial copy (no data)
 src/
   App.tsx               routing + splash gating
-  lib/backend.ts        Backend interface → SupabaseBackend | DemoBackend
+  lib/backend.ts        Backend interface → SupabaseBackend | DeviceBackend
   lib/push.ts           Push API subscribe/unsubscribe/permission
   lib/idb.ts            private launch-photo cache
   screens/              Splash, Auth, Onboarding, Home, Cycle, Journal,
@@ -376,11 +391,11 @@ netlify/functions/
 supabase/migrations/0001_evora_schema.sql
 ```
 
-### Replacing the demo backend
+### Choosing a backend
 
 `src/lib/backend.ts` defines one `Backend` interface with two implementations.
 Every screen reads through `AppContext`, so enabling Supabase is a matter of
-environment variables — no component changes. Removing demonstration mode later
+environment variables — no component changes. The device backend
 is a single guard in `createBackend()`.
 
 ---
@@ -392,10 +407,12 @@ is a single guard in `createBackend()`.
 - **Domain** — local-calendar date maths across DST and month boundaries, median
   cycle estimation, outlier rejection, phase and ovulation estimation, confidence
   labelling, overdue detection, 24-hour lead timing, 25-hour look-ahead, privacy
-  wording, integrity of the demo dataset, and the companion-link boundary
+  wording, that a new account starts empty, the invite gate (client and
+  server), and the companion-link boundary
   (token entropy, permission isolation, and proof that notes and weight cannot
   appear in a shared payload).
-- **Interface** — splash → auth transition, demo sign-in to the personalised
+- **Interface** — splash → auth transition, invite-refused sign-up, restore of a
+  real session to the personalised
   dashboard, session restore that skips authentication, navigation across all
   five tabs, recording a period with live recalculation, writing a journal
   check-in, opening reminder settings and notification history, full account

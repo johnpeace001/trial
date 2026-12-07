@@ -48,13 +48,13 @@ export function usePushNotifications() {
       if (permission !== 'granted') {
         return { ok: false, message: 'Notifications were not allowed on this device.' }
       }
-      if (!hasVapidPublicKey || backendKind === 'demo') {
-        // Demo / unconfigured deployment: permission is real, delivery is local.
+      if (!hasVapidPublicKey || backendKind === 'device') {
+        // No push credentials or no server: permission is real, delivery is local.
         setState((s) => ({ ...s, subscribed: true }))
         return {
           ok: true,
           message:
-            'Notifications allowed on this device. Real background delivery begins once push keys are configured.',
+            'Notifications are allowed on this device. Background delivery needs push keys configured on the server.',
         }
       }
       const serialised = await subscribeToPush()

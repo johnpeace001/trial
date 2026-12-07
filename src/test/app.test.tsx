@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import App from '@/App'
 import { AppProvider } from '@/state/AppContext'
 import { ToastProvider } from '@/state/toast'
+import { DATA_KEY, seedAccount, TEST_NAME } from './helpers'
 
 function renderApp(initial = '/') {
   return render(
@@ -26,7 +27,7 @@ async function passSplash() {
 }
 
 function bootWithSession() {
-  localStorage.setItem('evora.demo.session', JSON.stringify('d3m0-0000-4000-8000-3v0radem000'))
+  seedAccount({ withHistory: true })
 }
 
 beforeEach(() => {
@@ -42,7 +43,7 @@ afterEach(() => {
 
 describe('companion link route', () => {
   it('renders the public shared view without a session or splash', async () => {
-    // No demo session in storage: a signed-out visitor opening a companion link
+    // No session in storage: a signed-out visitor opening a companion link
     // must reach the shared view, never the auth screen.
     renderApp('/s/abcdefghijkmnpqrs')
     await waitFor(() =>
@@ -69,27 +70,25 @@ describe('launch experience', () => {
     expect(screen.getByRole('button', { name: /create an account/i })).toBeInTheDocument()
   })
 
-  it('signs into the demo account straight to the personalised dashboard', async () => {
+  it('refuses a sign-up without a valid invite code', async () => {
     const user = userEvent.setup()
     renderApp()
     await passSplash()
     await screen.findByRole('heading', { name: /welcome back/i })
 
-    await user.click(screen.getByRole('button', { name: /explore amara/i }))
+    await user.click(screen.getByRole('button', { name: /create an account/i }))
+    await screen.findByRole('heading', { name: /begin your rhythm/i })
 
-    await waitFor(
-      () => expect(screen.getByRole('heading', { name: /^amara$/i })).toBeInTheDocument(),
-      { timeout: 4000 },
-    )
-    // Cycle day, phase and countdown are all live.
-    expect(screen.getByText(/cycle day/i)).toBeInTheDocument()
-    expect(screen.getByText(/next period in|estimated start/i)).toBeInTheDocument()
-    expect(screen.getByText(/log a period/i)).toBeInTheDocument()
-    // Bottom tab navigation is present and native-style.
-    const nav = screen.getByRole('navigation', { name: /primary/i })
-    for (const tab of ['Home', 'Cycle', 'Journal', 'Insights', 'Profile']) {
-      expect(within(nav).getByRole('link', { name: new RegExp(tab, 'i') })).toBeInTheDocument()
-    }
+    await user.type(screen.getByLabelText(/what should evora call you/i), 'Tola')
+    await user.type(screen.getByLabelText(/email/i), 'tola@example.com')
+    await user.type(screen.getByLabelText(/^password$/i), 'evora-2026-strong')
+    await user.type(screen.getByLabelText(/confirm password/i), 'evora-2026-strong')
+    await user.type(screen.getByLabelText(/invite code/i), 'not-the-code')
+    await user.click(screen.getByRole('button', { name: /create my space/i }))
+
+    expect(await screen.findByText(/invite code is not valid/i)).toBeInTheDocument()
+    // And no account was created behind the failure.
+    expect(JSON.parse(localStorage.getItem('evora.device.accounts') ?? '[]')).toHaveLength(0)
   })
 
   it('restores an existing session and skips the auth screen', async () => {
@@ -97,7 +96,7 @@ describe('launch experience', () => {
     renderApp()
     await passSplash()
     await waitFor(
-      () => expect(screen.getByRole('heading', { name: /^amara$/i })).toBeInTheDocument(),
+      () => expect(screen.getByRole('heading', { name: new RegExp(`^${TEST_NAME}$`, 'i') })).toBeInTheDocument(),
       { timeout: 4000 },
     )
     expect(screen.queryByRole('heading', { name: /welcome back/i })).not.toBeInTheDocument()
@@ -113,7 +112,7 @@ describe('navigation and core screens', () => {
     const user = userEvent.setup()
     renderApp()
     await passSplash()
-    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+    await waitFor(() => screen.getByRole('heading', { name: new RegExp(`^${TEST_NAME}$`, 'i') }), { timeout: 4000 })
     const nav = screen.getByRole('navigation', { name: /primary/i })
 
     await user.click(within(nav).getByRole('link', { name: /cycle/i }))
@@ -133,14 +132,14 @@ describe('navigation and core screens', () => {
     expect(screen.getByText(/reminders on/i)).toBeInTheDocument()
 
     await user.click(within(nav).getByRole('link', { name: /home/i }))
-    expect(await screen.findByRole('heading', { name: /^amara$/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: new RegExp(`^${TEST_NAME}$`, 'i') })).toBeInTheDocument()
   })
 
   it('records a period and recalculates the dashboard estimate', async () => {
     const user = userEvent.setup()
     renderApp()
     await passSplash()
-    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+    await waitFor(() => screen.getByRole('heading', { name: new RegExp(`^${TEST_NAME}$`, 'i') }), { timeout: 4000 })
 
     const before = screen.getByText(/next period in/i).parentElement?.textContent ?? ''
 
@@ -162,7 +161,7 @@ describe('navigation and core screens', () => {
     const user = userEvent.setup()
     renderApp()
     await passSplash()
-    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+    await waitFor(() => screen.getByRole('heading', { name: new RegExp(`^${TEST_NAME}$`, 'i') }), { timeout: 4000 })
 
     await user.click(screen.getByRole('button', { name: /check-in/i }))
     expect((await screen.findAllByRole('heading', { name: /check-in/i })).length).toBeGreaterThan(0)
@@ -173,19 +172,19 @@ describe('navigation and core screens', () => {
     await user.keyboard('{ArrowRight}')
 
     await user.type(screen.getByLabelText(/a note to yourself/i), 'A test note from the harness.')
-    // Today already has a demo entry, so the sheet opens in edit mode.
-    await user.click(screen.getByRole('button', { name: /update entry/i }))
+    await user.click(screen.getByRole('button', { name: /save check-in|update entry/i }))
 
-    await waitFor(() => expect(screen.getByText(/entry updated/i)).toBeInTheDocument(), {
-      timeout: 4000,
-    })
+    await waitFor(
+      () => expect(screen.getByText(/entry updated|today, recorded/i)).toBeInTheDocument(),
+      { timeout: 4000 },
+    )
   })
 
   it('exposes reminder settings and privacy wording', async () => {
     const user = userEvent.setup()
     renderApp()
     await passSplash()
-    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+    await waitFor(() => screen.getByRole('heading', { name: new RegExp(`^${TEST_NAME}$`, 'i') }), { timeout: 4000 })
 
     const nav = screen.getByRole('navigation', { name: /primary/i })
     await user.click(within(nav).getByRole('link', { name: /profile/i }))
@@ -221,6 +220,7 @@ describe('account creation', () => {
     await user.type(screen.getByLabelText(/email/i), 'tola@example.com')
     await user.type(screen.getByLabelText(/^password$/i), 'evora2026')
     await user.type(screen.getByLabelText(/confirm password/i), 'evora2026')
+    await user.type(screen.getByLabelText(/invite code/i), 'envite-test-code')
     await user.click(screen.getByRole('button', { name: /create my space/i }))
 
     // Step 1 of onboarding — the account exists and is personalised.
@@ -239,8 +239,8 @@ describe('account creation', () => {
       { timeout: 5000 },
     )
 
-    // A brand-new account must never inherit the demonstration portrait.
-    const store = JSON.parse(localStorage.getItem('evora.demo.data') ?? '{}')
+    // A brand-new account must start with nothing inherited.
+    const store = JSON.parse(localStorage.getItem(DATA_KEY) ?? '{}')
     const created = Object.values(store).find(
       (entry) => (entry as { profile: { preferred_name: string } }).profile.preferred_name === 'Tola',
     ) as { profile: { avatar_url: string | null; onboarded: boolean } } | undefined
@@ -255,10 +255,10 @@ describe('data control', () => {
     bootWithSession()
     renderApp()
     await passSplash()
-    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+    await waitFor(() => screen.getByRole('heading', { name: new RegExp(`^${TEST_NAME}$`, 'i') }), { timeout: 4000 })
 
-    // Seeded demo history exists first.
-    const before = JSON.parse(localStorage.getItem('evora.demo.data') ?? '{}')
+    // Real recorded history exists first.
+    const before = JSON.parse(localStorage.getItem(DATA_KEY) ?? '{}')
     const seeded = Object.values(before)[0] as { cycles: unknown[]; logs: unknown[] }
     expect(seeded.cycles.length).toBeGreaterThan(0)
     expect(seeded.logs.length).toBeGreaterThan(0)
@@ -275,7 +275,7 @@ describe('data control', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: /welcome back/i })).toBeInTheDocument(), {
       timeout: 4000,
     })
-    const after = JSON.parse(localStorage.getItem('evora.demo.data') ?? '{}')
+    const after = JSON.parse(localStorage.getItem(DATA_KEY) ?? '{}')
     const wiped = Object.values(after)[0] as { cycles: unknown[]; logs: unknown[] }
     expect(wiped.cycles).toHaveLength(0)
     expect(wiped.logs).toHaveLength(0)
@@ -283,7 +283,7 @@ describe('data control', () => {
 })
 
 describe('password recovery', () => {
-  it('asks for an email and confirms without revealing whether an account exists', async () => {
+  it('answers neutrally, so it never reveals whether an account exists', async () => {
     const user = userEvent.setup()
     renderApp()
     await passSplash()
@@ -295,13 +295,13 @@ describe('password recovery', () => {
     await user.type(screen.getByLabelText(/email/i), 'nobody@example.com')
     await user.click(screen.getByRole('button', { name: /send reset link/i }))
 
-    // Demo mode knows the account list, so it can be explicit instead of
-    // pretending a link was sent to an address that has no account.
+    // The same wording either way, and back to sign-in. An address with no
+    // account must be indistinguishable from one with an account.
     await waitFor(
-      () => expect(screen.getByText(/no evora account is linked/i)).toBeInTheDocument(),
+      () => expect(screen.getByRole('heading', { name: /welcome back/i })).toBeInTheDocument(),
       { timeout: 4000 },
     )
-    expect(screen.getByRole('heading', { name: /find your way back/i })).toBeInTheDocument()
+    expect(screen.queryByText(/no evora account/i)).not.toBeInTheDocument()
   })
 })
 
@@ -311,7 +311,7 @@ describe('period details', () => {
     bootWithSession()
     renderApp()
     await passSplash()
-    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+    await waitFor(() => screen.getByRole('heading', { name: new RegExp(`^${TEST_NAME}$`, 'i') }), { timeout: 4000 })
 
     const nav = screen.getByRole('navigation', { name: /primary/i })
     await user.click(within(nav).getByRole('link', { name: /cycle/i }))

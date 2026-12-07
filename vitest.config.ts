@@ -12,6 +12,10 @@ export default defineConfig({
     },
   },
   test: {
+    // Sign-up is invite-gated; tests supply a code so they exercise the real path.
+    env: {
+      VITE_INVITE_CODE: 'envite-test-code',
+    },
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],

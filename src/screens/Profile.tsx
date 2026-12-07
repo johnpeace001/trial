@@ -46,7 +46,6 @@ import { APP_BUILD_STAMP, APP_FEATURES, APP_VERSION, isBackendConfigured } from 
 import { formatLongDate, formatShortDate, guessTimeZone, zoneOffsetLabel } from '@shared/dates'
 import { reminderCopy } from '@shared/notifications'
 import type { PrivacyLevel } from '@shared/types'
-import { DEMO_EMAIL } from '@shared/demo'
 
 export function ProfileScreen() {
   const {
@@ -215,10 +214,10 @@ export function ProfileScreen() {
                 <Pill tone="sand">
                   <Lock size={9} /> private
                 </Pill>
-                {backendKind === 'demo' ? (
-                  <Pill tone="terracotta">demo data</Pill>
-                ) : (
+                {backendKind === 'supabase' ? (
                   <Pill tone="sage">synced</Pill>
+                ) : (
+                  <Pill tone="sand">this device</Pill>
                 )}
               </div>
             </div>
@@ -464,8 +463,8 @@ export function ProfileScreen() {
 
             <PrivacyNote>
               {isBackendConfigured
-                ? 'Your account is connected to a Supabase project. Your service-role key stays server-side.'
-                : 'Demonstration mode: all data lives in this browser only. Nothing is uploaded anywhere.'}
+                ? 'Your account is synced to a private Supabase project. Server keys never reach the browser.'
+                : 'This install keeps your records on this device only: they survive reloads and work offline, but they do not sync to another phone or browser. Export regularly, and connect Supabase for sync.'}
             </PrivacyNote>
           </div>
         </section>
@@ -473,7 +472,7 @@ export function ProfileScreen() {
         <section className="mt-5">
           <p className="eyebrow mb-2 px-1">Account</p>
           <div className="divide-y divide-botanical/[0.06] rounded-3xl border border-botanical/[0.07] bg-porcelain px-4">
-            <SettingRow icon={<Lock size={14} />} title="Email" description={user?.email ?? DEMO_EMAIL} />
+            <SettingRow icon={<Lock size={14} />} title="Email" description={user?.email ?? 'Not set'} />
             <SettingRow
               icon={<LogOut size={14} />}
               title="Sign out"

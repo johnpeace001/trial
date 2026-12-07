@@ -40,7 +40,6 @@ export default defineConfig({
         'icons/maskable-512x512.png',
         'icons/splash-portrait-lg.jpg',
         'icons/splash-portrait-sm.jpg',
-        'icons/demo-avatar.jpg',
       ],
       manifest: {
         id: '/',

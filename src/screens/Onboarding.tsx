@@ -29,7 +29,7 @@ import { hasVapidPublicKey } from '@/lib/env'
 const STEPS = ['You', 'Your cycle', 'Reminders'] as const
 
 export function OnboardingScreen() {
-  const { profile, user, completeOnboarding, backend, backendKind } = useApp()
+  const { profile, user, completeOnboarding, backend, backendKind, signOut } = useApp()
   const toast = useToast()
   const push = usePushNotifications()
 
@@ -206,7 +206,20 @@ export function OnboardingScreen() {
               <ArrowLeft size={19} strokeWidth={1.7} />
             </button>
           ) : (
-            <LogoMark size={24} />
+            <>
+              <LogoMark size={24} />
+              {/* A new account should never feel trapped mid-setup. */}
+              <button
+                type="button"
+                onClick={async () => {
+                  await signOut()
+                  toast.push('Signed out. You can finish setup whenever you return.', 'info')
+                }}
+                className="ml-auto text-[11px] text-ink-muted underline decoration-botanical/20 underline-offset-4 transition hover:text-botanical"
+              >
+                Sign out
+              </button>
+            </>
           )}
           <div className="flex flex-1 gap-1.5">
             {STEPS.map((label, i) => (
@@ -384,7 +397,7 @@ function StepYou({
           className="field"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Amara"
+          placeholder="e.g. Ada"
           maxLength={40}
           autoComplete="given-name"
         />

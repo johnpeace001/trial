@@ -2,10 +2,10 @@
  * EVORA data access layer.
  *
  * One interface, two implementations:
- *  • SupabaseBackend  — real auth, Postgres + RLS, private storage.
- *  • DemoBackend      — a complete local engine so the prototype is genuinely
- *                       usable before any credentials exist. All demo data is
- *                       fictional and lives only in this browser.
+ *  • SupabaseBackend — real auth, Postgres + RLS, private storage, sync.
+ *  • DeviceBackend   — real accounts and real data, held in this browser only.
+ *                      Everything a person enters is their own record; there is
+ *                      no seeded or fictional content anywhere in this file.
  *
  * Every UI component talks to this interface, so switching to the real backend
  * is a configuration change, never a rewrite.
@@ -23,18 +23,9 @@ import { getSupabase } from './supabase'
 import { isBackendConfigured } from './env'
 import { ApiError, api } from './http'
 import { deleteMeta } from './idb'
-import {
-  DEMO_EMAIL,
-  DEMO_PASSWORD,
-  DEMO_USER_ID,
-  createDemoCycleEntries,
-  createDemoDailyLogs,
-  createDemoNotificationPreferences,
-  createDemoProfile,
-  createDemoScheduledNotifications,
-  createDemoSpotting,
-} from '@shared/demo'
-import { addDays, todayISO } from '@shared/dates'
+import { createDefaultPreferences, createEmptyProfile } from '@shared/defaults'
+import { todayISO } from '@shared/dates'
+import { assertInviteCode, markInviteAccepted } from '@shared/invite'
 import { predictCycle } from '@shared/cycle'
 import { computeReminderTime, reminderCopy, reminderDedupeKey } from '@shared/notifications'
 import { createShareToken, type ShareLink } from '@shared/share'
@@ -53,6 +44,8 @@ export interface SignUpInput {
   email: string
   password: string
   preferredName: string
+  /** Required on every deployment: EVORA is invite-only. */
+  inviteCode: string
 }
 
 export interface AuthResult {
@@ -60,7 +53,13 @@ export interface AuthResult {
   needsEmailConfirmation: boolean
 }
 
-export type BackendKind = 'supabase' | 'demo'
+/**
+ *  • `supabase` — hosted: real server auth, Postgres, cross-device sync.
+ *  • `device`   — local: real accounts and data, stored in this browser only.
+ *
+ * There is no third "demo" mode. Whatever a person types is their record.
+ */
+export type BackendKind = 'supabase' | 'device'
 
 export interface Backend {
   kind: BackendKind
@@ -68,7 +67,6 @@ export interface Backend {
   onAuthChange(cb: (session: SessionState) => void): () => void
   signIn(email: string, password: string): Promise<AuthResult>
   signUp(input: SignUpInput): Promise<AuthResult>
-  signInDemo(): Promise<AuthResult>
   signOut(): Promise<void>
   requestPasswordReset(email: string): Promise<void>
   updatePassword(password: string): Promise<void>
@@ -123,64 +121,64 @@ export interface Backend {
 }
 
 /* ══════════════════════════════════════════════════════════════════════ */
-/*  Demo backend — fully functional, browser-local, fictional            */
+/*  Device backend — real accounts, real data, this browser only         */
 /* ══════════════════════════════════════════════════════════════════════ */
 
-const DEMO_SESSION_KEY = 'evora.demo.session'
-const DEMO_DATA_KEY = 'evora.demo.data'
-const DEMO_ACCOUNTS_KEY = 'evora.demo.accounts'
+/**
+ * Used when Supabase is not configured.
+ *
+ * This is a genuine, working account system — not a demonstration. Passwords are
+ * salted and stretched with PBKDF2 before storage, data is written on every
+ * change, and sign-ups are gated by the same invite code as the hosted build.
+ *
+ * The honest limitation is scope, not realism: records live in this browser's
+ * local storage. They survive reloads and offline use, they are never uploaded,
+ * and they do not follow her to another device. The interface says exactly that
+ * wherever it matters, and moving to Supabase later requires no rewrite.
+ */
 
-interface DemoAccount {
-  id: string
-  email: string
-  password: string
-  preferredName: string
+const DEVICE_SESSION_KEY = 'evora.device.session'
+const DEVICE_DATA_KEY = 'evora.device.data'
+const DEVICE_ACCOUNTS_KEY = 'evora.device.accounts'
+
+/** Keys written by the previous demonstration build. Removed on first run. */
+const LEGACY_KEYS = [
+  'evora.demo.session',
+  'evora.demo.data',
+  'evora.demo.accounts',
+  'evora.demo.invite',
+  'demo.lastUser',
+]
+
+function purgeLegacyDemoData() {
+  try {
+    LEGACY_KEYS.forEach((key) => localStorage.removeItem(key))
+    // The old build also cached an avatar under a demo path in IndexedDB meta.
+    void deleteMeta('demo.lastUser')
+  } catch {
+    // Storage can be unavailable (private mode, quota). Nothing to purge then.
+  }
 }
 
-interface DemoData {
+interface DeviceAccount {
+  id: string
+  email: string
+  /** PBKDF2-SHA256 output, base64. The plaintext is never stored. */
+  passwordHash: string
+  passwordSalt: string
+  iterations: number
+  preferredName: string
+  createdAt: string
+}
+
+interface DeviceData {
   profile: Profile
   cycles: CycleEntry[]
   logs: DailyLog[]
   prefs: NotificationPreferences
   subscriptions: PushSubscriptionRecord[]
   notifications: ScheduledNotification[]
-  /** Companion links. Absent on data seeded before sharing existed. */
-  shares?: ShareLink[]
-}
-
-function seedDemoData(accountId: string, email: string, preferredName: string): DemoData {
-  const profile = { ...createDemoProfile(), id: accountId, email, preferred_name: preferredName }
-  const cycles = createDemoCycleEntries().map((c) => ({ ...c, user_id: accountId }))
-  const spotting = { ...createDemoSpotting(), user_id: accountId }
-  const logs = createDemoDailyLogs().map((l) => ({ ...l, user_id: accountId }))
-  const prefs = { ...createDemoNotificationPreferences(), user_id: accountId }
-  const prediction = predictCycle({
-    entries: [...cycles, spotting],
-    typicalCycleLength: profile.typical_cycle_length,
-    typicalPeriodLength: profile.typical_period_length,
-    regularity: profile.regularity,
-    today: todayISO(),
-  })
-  const target = prediction.nextPeriodStart ?? addDays(todayISO(), 16)
-  const schedule = computeReminderTime({
-    estimatedStart: target,
-    leadTimeHours: prefs.lead_time_hours,
-    timezone: profile.timezone,
-    reminderHour: prefs.reminder_hour,
-    now: new Date(),
-  })
-  const notifications = createDemoScheduledNotifications(
-    target,
-    schedule?.sendAt ?? new Date(Date.now() + 86_400_000),
-  ).map((n) => ({ ...n, user_id: accountId }))
-  return {
-    profile,
-    cycles: [spotting, ...cycles],
-    logs,
-    prefs,
-    subscriptions: [],
-    notifications,
-  }
+  shares: ShareLink[]
 }
 
 const uid = () =>
@@ -201,59 +199,126 @@ function writeJson(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value))
   } catch (error) {
-    console.warn('[EVORA] demo storage full or unavailable', error)
+    console.warn('[EVORA] local storage is full or unavailable', error)
   }
 }
 
-const DEMO_DELAY = 260
-const delay = (ms = DEMO_DELAY) => new Promise((r) => setTimeout(r, ms))
+const PBKDF2_ITERATIONS = 210_000
 
-class DemoBackend implements Backend {
-  kind = 'demo' as const
+const toBase64 = (bytes: Uint8Array): string =>
+  btoa(String.fromCharCode(...bytes))
+
+const fromBase64 = (value: string): Uint8Array =>
+  Uint8Array.from(atob(value), (c) => c.charCodeAt(0))
+
+/** Salt material for PBKDF2, copied into a plain ArrayBuffer for WebCrypto. */
+const newSalt = (): Uint8Array => crypto.getRandomValues(new Uint8Array(16))
+
+const asBuffer = (bytes: Uint8Array): ArrayBuffer =>
+  bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+
+/**
+ * PBKDF2-SHA256. Deliberately slow: 210k iterations costs a few hundred
+ * milliseconds on a phone, which is unnoticeable at sign-in and expensive for
+ * anyone who walks off with the stored record.
+ */
+async function hashPassword(password: string, salt: BufferSource, iterations: number): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, [
+    'deriveBits',
+  ])
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    key,
+    256,
+  )
+  return toBase64(new Uint8Array(bits))
+}
+
+/** Length-independent comparison, so timing reveals nothing about the hash. */
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+async function readAsDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(new Error('Could not read that image.'))
+    reader.readAsDataURL(file)
+  })
+}
+
+class DeviceBackend implements Backend {
+  kind = 'device' as const
   private listeners = new Set<(s: SessionState) => void>()
 
-  private accounts(): DemoAccount[] {
-    return readJson<DemoAccount[]>(DEMO_ACCOUNTS_KEY, [])
+  constructor() {
+    purgeLegacyDemoData()
   }
 
-  private currentAccount(): DemoAccount | null {
-    const id = readJson<string | null>(DEMO_SESSION_KEY, null)
+  private accounts(): DeviceAccount[] {
+    return readJson<DeviceAccount[]>(DEVICE_ACCOUNTS_KEY, [])
+  }
+
+  private saveAccounts(accounts: DeviceAccount[]) {
+    writeJson(DEVICE_ACCOUNTS_KEY, accounts)
+  }
+
+  private currentAccount(): DeviceAccount | null {
+    const id = readJson<string | null>(DEVICE_SESSION_KEY, null)
     if (!id) return null
-    if (id === DEMO_USER_ID) {
-      return {
-        id: DEMO_USER_ID,
-        email: DEMO_EMAIL,
-        password: DEMO_PASSWORD,
-        preferredName: 'Amara',
-      }
-    }
     return this.accounts().find((a) => a.id === id) ?? null
   }
 
-  private data(account: DemoAccount): DemoData {
-    const all = readJson<Record<string, DemoData>>(DEMO_DATA_KEY, {})
+  private data(account: DeviceAccount): DeviceData {
+    const all = readJson<Record<string, DeviceData>>(DEVICE_DATA_KEY, {})
     if (!all[account.id]) {
-      all[account.id] = seedDemoData(account.id, account.email, account.preferredName)
-      writeJson(DEMO_DATA_KEY, all)
+      // A brand-new account starts empty. No inherited history, ever.
+      all[account.id] = {
+        profile: createEmptyProfile(account.id, account.email, account.preferredName),
+        cycles: [],
+        logs: [],
+        prefs: createDefaultPreferences(account.id),
+        subscriptions: [],
+        notifications: [],
+        shares: [],
+      }
+      writeJson(DEVICE_DATA_KEY, all)
     }
     return all[account.id]
   }
 
-  private writeData(account: DemoAccount, data: DemoData) {
-    const all = readJson<Record<string, DemoData>>(DEMO_DATA_KEY, {})
+  private writeData(account: DeviceAccount, data: DeviceData) {
+    const all = readJson<Record<string, DeviceData>>(DEVICE_DATA_KEY, {})
     all[account.id] = data
-    writeJson(DEMO_DATA_KEY, all)
+    writeJson(DEVICE_DATA_KEY, all)
   }
 
-  private sessionFor(account: DemoAccount | null): SessionState {
+  private sessionFor(account: DeviceAccount | null): SessionState {
     return account
-      ? { user: { id: account.id, email: account.email }, accessToken: `demo.${account.id}` }
+      ? { user: { id: account.id, email: account.email }, accessToken: `device.${account.id}` }
       : { user: null, accessToken: null }
   }
 
   private emit() {
     const session = this.sessionFor(this.currentAccount())
     this.listeners.forEach((fn) => fn(session))
+  }
+
+  private start(account: DeviceAccount): AuthResult {
+    writeJson(DEVICE_SESSION_KEY, account.id)
+    this.data(account)
+    this.emit()
+    return { session: this.sessionFor(account), needsEmailConfirmation: false }
+  }
+
+  private require(): { account: DeviceAccount; data: DeviceData } {
+    const account = this.currentAccount()
+    if (!account) throw new ApiError('Please sign in again.', 401, 'signed_out')
+    return { account, data: this.data(account) }
   }
 
   async getSession(): Promise<SessionState> {
@@ -265,115 +330,78 @@ class DemoBackend implements Backend {
     return () => this.listeners.delete(cb)
   }
 
-  private start(account: DemoAccount): AuthResult {
-    writeJson(DEMO_SESSION_KEY, account.id)
-    this.data(account)
-    this.emit()
-    return { session: this.sessionFor(account), needsEmailConfirmation: false }
-  }
-
   async signIn(email: string, password: string): Promise<AuthResult> {
-    await delay()
     const normalised = email.trim().toLowerCase()
-    if (normalised === DEMO_EMAIL) {
-      if (password !== DEMO_PASSWORD) {
-        throw new ApiError('That password does not match the demo account.', 401, 'invalid_credentials')
-      }
-      return this.start(this.currentAccountAt(DEMO_USER_ID)!)
-    }
     const account = this.accounts().find((a) => a.email === normalised)
-    if (!account || account.password !== password) {
-      throw new ApiError('We could not find an account with those details.', 401, 'invalid_credentials')
+    // One message for both cases: never confirm which emails have accounts.
+    const failure = new ApiError('That email and password do not match.', 401, 'invalid_credentials')
+    if (!account) {
+      // Spend comparable time so the response does not reveal a missing account.
+      await hashPassword(password, asBuffer(newSalt()), PBKDF2_ITERATIONS)
+      throw failure
     }
+    const hash = await hashPassword(password, asBuffer(fromBase64(account.passwordSalt)), account.iterations)
+    if (!safeEqual(hash, account.passwordHash)) throw failure
     return this.start(account)
   }
 
-  private currentAccountAt(id: string): DemoAccount {
-    if (id === DEMO_USER_ID) {
-      return { id: DEMO_USER_ID, email: DEMO_EMAIL, password: DEMO_PASSWORD, preferredName: 'Amara' }
-    }
-    const found = this.accounts().find((a) => a.id === id)
-    if (!found) throw new ApiError('Account missing', 404)
-    return found
-  }
-
-  async signUp({ email, password, preferredName }: SignUpInput): Promise<AuthResult> {
-    await delay()
+  async signUp({ email, password, preferredName, inviteCode }: SignUpInput): Promise<AuthResult> {
     const normalised = email.trim().toLowerCase()
-    const exists =
-      normalised === DEMO_EMAIL || this.accounts().some((a) => a.email === normalised)
-    if (exists) {
+
+    assertInviteCode(inviteCode)
+
+    if (this.accounts().some((a) => a.email === normalised)) {
       throw new ApiError('An EVORA account already exists with this email.', 409, 'email_exists')
     }
-    const account: DemoAccount = {
+
+    const salt = newSalt()
+    const account: DeviceAccount = {
       id: uid(),
       email: normalised,
-      password,
-      preferredName: preferredName.trim() || 'Friend',
+      passwordHash: await hashPassword(password, asBuffer(salt), PBKDF2_ITERATIONS),
+      passwordSalt: toBase64(salt),
+      iterations: PBKDF2_ITERATIONS,
+      preferredName: preferredName.trim().slice(0, 40) || 'Friend',
+      createdAt: new Date().toISOString(),
     }
-    writeJson(DEMO_ACCOUNTS_KEY, [...this.accounts(), account])
-    const fresh: DemoData = {
-      profile: {
-        ...createDemoProfile(),
-        id: account.id,
-        email: normalised,
-        preferred_name: account.preferredName,
-        onboarded: false,
-        // A brand-new account must never inherit the demo portrait.
-        avatar_url: null,
-        avatar_path: null,
-        last_period_start: null,
-        typical_cycle_length: null,
-        typical_period_length: null,
-        regularity: 'unknown',
-      },
-      cycles: [],
-      logs: [],
-      prefs: {
-        ...createDemoNotificationPreferences(),
-        user_id: account.id,
-        reminders_enabled: true,
-        push_enabled: false,
-      },
-      subscriptions: [],
-      notifications: [],
-    }
-    const all = readJson<Record<string, DemoData>>(DEMO_DATA_KEY, {})
-    all[account.id] = fresh
-    writeJson(DEMO_DATA_KEY, all)
+    this.saveAccounts([...this.accounts(), account])
+    markInviteAccepted()
     return this.start(account)
-  }
-
-  async signInDemo(): Promise<AuthResult> {
-    await delay(320)
-    return this.start(this.currentAccountAt(DEMO_USER_ID))
   }
 
   async signOut(): Promise<void> {
-    localStorage.removeItem(DEMO_SESSION_KEY)
-    await deleteMeta('demo.lastUser')
+    localStorage.removeItem(DEVICE_SESSION_KEY)
+    await deleteMeta('device.lastUser')
     this.emit()
   }
 
   async requestPasswordReset(email: string): Promise<void> {
-    await delay()
     const normalised = email.trim().toLowerCase()
-    if (normalised !== DEMO_EMAIL && !this.accounts().some((a) => a.email === normalised)) {
-      throw new ApiError('No EVORA account is linked to that email.', 404)
-    }
+    const exists = this.accounts().some((a) => a.email === normalised)
+    // Without a server there is no safe way to reset a password. Saying so is
+    // better than pretending an email went out.
+    if (!exists) return
+    throw new ApiError(
+      'This device cannot send reset emails. Sign in with your password, or use the backup you exported.',
+      400,
+      'reset_unavailable',
+    )
   }
 
-  async updatePassword(): Promise<void> {
-    await delay()
-  }
-
-  private require(): { account: DemoAccount; data: DemoData } {
+  async updatePassword(password: string): Promise<void> {
     const account = this.currentAccount()
-    if (!account) throw new ApiError('Please sign in again.', 401)
-    return { account, data: this.data(account) }
+    if (!account) throw new ApiError('Please sign in again.', 401, 'signed_out')
+    const salt = newSalt()
+    const updated: DeviceAccount = {
+      ...account,
+      passwordHash: await hashPassword(password, asBuffer(salt), PBKDF2_ITERATIONS),
+      passwordSalt: toBase64(salt),
+      iterations: PBKDF2_ITERATIONS,
+    }
+    this.saveAccounts(this.accounts().map((a) => (a.id === account.id ? updated : a)))
   }
 
-  async getProfile(): Promise<Profile | null> {
+  async getProfile(_userId: string): Promise<Profile | null> {
     try {
       return this.require().data.profile
     } catch {
@@ -385,14 +413,18 @@ class DemoBackend implements Backend {
     const { account, data } = this.require()
     data.profile = { ...profile, id: account.id, updated_at: new Date().toISOString() }
     this.writeData(account, data)
+    // Keep the sign-in record's display name in step with the profile.
+    this.saveAccounts(
+      this.accounts().map((a) =>
+        a.id === account.id ? { ...a, preferredName: data.profile.preferred_name } : a,
+      ),
+    )
     return data.profile
   }
 
   async listCycleEntries(): Promise<CycleEntry[]> {
     try {
-      return [...this.require().data.cycles].sort((a, b) =>
-        a.start_date < b.start_date ? 1 : -1,
-      )
+      return [...this.require().data.cycles].sort((a, b) => (a.start_date < b.start_date ? 1 : -1))
     } catch {
       return []
     }
@@ -471,26 +503,20 @@ class DemoBackend implements Backend {
     prefs: NotificationPreferences,
   ): Promise<NotificationPreferences> {
     const { account, data } = this.require()
-    data.prefs = { ...prefs, user_id: account.id, updated_at: new Date().toISOString() }
+    data.prefs = { ...prefs, user_id: account.id }
     this.writeData(account, data)
     return data.prefs
   }
 
   async listScheduledNotifications(): Promise<ScheduledNotification[]> {
     try {
-      return [...this.require().data.notifications].sort((a, b) =>
-        a.send_at < b.send_at ? 1 : -1,
-      )
+      return [...this.require().data.notifications].sort((a, b) => (a.send_at < b.send_at ? 1 : -1))
     } catch {
       return []
     }
   }
 
-  async syncScheduledReminders(
-    _userId: string,
-    profile: Profile,
-    entries: CycleEntry[],
-  ): Promise<void> {
+  async syncScheduledReminders(_userId: string, profile: Profile, entries: CycleEntry[]): Promise<void> {
     const { account, data } = this.require()
     const prediction = predictCycle({
       entries,
@@ -542,7 +568,6 @@ class DemoBackend implements Backend {
       attempts: 0,
       created_at: new Date().toISOString(),
     }
-    // Anything still pending for a different date is now obsolete.
     data.notifications = [
       record,
       ...pending.map((n) => ({ ...n, status: 'cancelled' as const })),
@@ -584,17 +609,13 @@ class DemoBackend implements Backend {
   }
 
   async sendTestNotification(_userId: string, token: string | null): Promise<void> {
-    const { account, data } = this.require()
-    if (isBackendConfigured && token && !token.startsWith('demo.')) {
-      await api('/api/send-test-notification', {
-        method: 'POST',
-        token,
-        body: JSON.stringify({}),
-      })
+    const { account } = this.require()
+    if (isBackendConfigured && token && !token.startsWith('device.')) {
+      await api('/api/send-test-notification', { method: 'POST', token, body: JSON.stringify({}) })
       return
     }
-    // No server available: deliver locally through the registered service worker
-    // so the flow is observable end to end.
+    // No server to deliver through: show it locally via the service worker so
+    // the user can confirm permissions actually work on this device.
     const registration = await navigator.serviceWorker?.getRegistration()
     const copy = {
       title: 'EVORA · test notification',
@@ -622,17 +643,14 @@ class DemoBackend implements Backend {
     }
   }
 
-  async savePushSubscription(_userId: string, record: Omit<PushSubscriptionRecord, 'id' | 'user_id' | 'created_at'>): Promise<void> {
+  async savePushSubscription(
+    _userId: string,
+    record: Omit<PushSubscriptionRecord, 'id' | 'user_id' | 'created_at'>,
+  ): Promise<void> {
     const { account, data } = this.require()
-    const filtered = data.subscriptions.filter((s) => s.endpoint !== record.endpoint)
     data.subscriptions = [
-      {
-        ...record,
-        id: uid(),
-        user_id: account.id,
-        created_at: new Date().toISOString(),
-      },
-      ...filtered,
+      { ...record, id: uid(), user_id: account.id, created_at: new Date().toISOString() },
+      ...data.subscriptions.filter((s) => s.endpoint !== record.endpoint),
     ]
     data.prefs = { ...data.prefs, push_enabled: true }
     this.writeData(account, data)
@@ -663,6 +681,7 @@ class DemoBackend implements Backend {
       logs: [],
       prefs: { ...data.prefs, push_enabled: false, reminders_enabled: false },
       subscriptions: [],
+      shares: [],
       notifications: [
         {
           id: uid(),
@@ -685,8 +704,9 @@ class DemoBackend implements Backend {
 
   async uploadAvatar(_userId: string, file: File): Promise<{ path: string; url: string | null }> {
     const { account, data } = this.require()
-    const url = URL.createObjectURL(file)
-    const path = `demo/${account.id}/launch-photo-${Date.now()}`
+    // A data URL survives reloads; an object URL would break on the next launch.
+    const url = await readAsDataUrl(file)
+    const path = `device/${account.id}/portrait-${Date.now()}`
     data.profile = { ...data.profile, avatar_url: url, avatar_path: path }
     this.writeData(account, data)
     return { path, url }
@@ -705,11 +725,16 @@ class DemoBackend implements Backend {
     return data.profile.avatar_url ?? null
   }
 
-  /* ── Companion links (demo) ─────────────────────────────────────────── */
+  registerDeviceWake(): void {
+    // Local reminders are materialised in the history the next time the app
+    // opens. Delivery to other devices requires the hosted build.
+  }
+
+  /* ── Companion links (this device) ──────────────────────────────────── */
 
   async listShareLinks(): Promise<ShareLink[]> {
     const { data } = this.require()
-    return [...(data.shares ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))
+    return [...data.shares].sort((a, b) => b.created_at.localeCompare(a.created_at))
   }
 
   async createShareLink(
@@ -728,14 +753,14 @@ class DemoBackend implements Backend {
       created_at: new Date().toISOString(),
       last_viewed_at: null,
     }
-    data.shares = [link, ...(data.shares ?? [])]
+    data.shares = [link, ...data.shares]
     this.writeData(account, data)
     return link
   }
 
   async revokeShareLink(_userId: string, id: string): Promise<void> {
     const { account, data } = this.require()
-    data.shares = (data.shares ?? []).map((s) =>
+    data.shares = data.shares.map((s) =>
       s.id === id ? { ...s, revoked_at: new Date().toISOString() } : s,
     )
     this.writeData(account, data)
@@ -743,15 +768,11 @@ class DemoBackend implements Backend {
 
   async deleteShareLink(_userId: string, id: string): Promise<void> {
     const { account, data } = this.require()
-    data.shares = (data.shares ?? []).filter((s) => s.id !== id)
+    data.shares = data.shares.filter((s) => s.id !== id)
     this.writeData(account, data)
   }
-
-  registerDeviceWake(): void {
-    // Local demo: the scheduled row is materialised in the notification history
-    // when the app next opens. Real delivery is handled by the Netlify cron.
-  }
 }
+
 
 /* ══════════════════════════════════════════════════════════════════════ */
 /*  Supabase backend                                                     */
@@ -820,25 +841,33 @@ class SupabaseBackend implements Backend {
     }
   }
 
-  async signUp({ email, password, preferredName }: SignUpInput): Promise<AuthResult> {
-    const { data, error } = await this.client.auth.signUp({
-      email,
-      password,
-      options: { data: { preferred_name: preferredName.trim() } },
+  async signUp({ email, password, preferredName, inviteCode }: SignUpInput): Promise<AuthResult> {
+    // Check here too: the hosted function is the real gate, but a client-side
+    // check keeps the failure message clear and avoids creating a user blindly.
+    assertInviteCode(inviteCode)
+
+    // The invite gate lives on the server: Supabase's public sign-up endpoint
+    // could otherwise be called directly, bypassing any client-side check.
+    await api('/api/invite-signup', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, preferredName, inviteCode }),
     })
-    if (error) throw new ApiError(error.message, 400, error.name)
+
+    // The account now exists, created by the server. Sign in for a session.
+    const { data, error } = await this.client.auth.signInWithPassword({ email, password })
+    if (error) {
+      // Typically the project requires email confirmation before a session.
+      return { session: { user: null, accessToken: null }, needsEmailConfirmation: true }
+    }
     return {
       session: {
         user: data.user ? this.toAuthUser(data.user) : null,
         accessToken: data.session?.access_token ?? null,
       },
-      needsEmailConfirmation: !data.session,
+      needsEmailConfirmation: false,
     }
   }
 
-  async signInDemo(): Promise<AuthResult> {
-    return this.signIn(DEMO_EMAIL, DEMO_PASSWORD)
-  }
 
   async signOut(): Promise<void> {
     await this.client.auth.signOut()
@@ -1171,5 +1200,5 @@ class SupabaseBackend implements Backend {
 }
 
 export function createBackend(): Backend {
-  return isBackendConfigured ? new SupabaseBackend() : new DemoBackend()
+  return isBackendConfigured ? new SupabaseBackend() : new DeviceBackend()
 }

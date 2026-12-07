@@ -31,7 +31,8 @@ interface AppContextValue {
   status: AppStatus
   errorMessage: string | null
   backend: Backend
-  backendKind: 'supabase' | 'demo'
+  /** `supabase` = hosted and synced; `device` = real accounts, this browser only. */
+  backendKind: 'supabase' | 'device'
   user: AuthUser | null
   accessToken: string | null
   profile: Profile | null
@@ -45,7 +46,6 @@ interface AppContextValue {
   avatarUrl: string | null
   signIn(email: string, password: string): Promise<void>
   signUp(input: SignUpInput): Promise<{ needsEmailConfirmation: boolean }>
-  signInDemo(): Promise<void>
   signOut(): Promise<void>
   requestPasswordReset(email: string): Promise<void>
   updatePassword(password: string): Promise<void>
@@ -295,14 +295,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [backend, loadData],
   )
-
-  const signInDemo = useCallback(async () => {
-    const result = await backend.signInDemo()
-    if (result.session.user) {
-      setAccessToken(result.session.accessToken)
-      await loadData(result.session.user)
-    }
-  }, [backend, loadData])
 
   const signOut = useCallback(async () => {
     await backend.signOut()
@@ -628,7 +620,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     avatarUrl,
     signIn,
     signUp,
-    signInDemo,
     signOut,
     requestPasswordReset,
     updatePassword,

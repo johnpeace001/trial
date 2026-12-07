@@ -27,7 +27,7 @@ import {
   relativeDayLabel,
   zoneOffsetLabel,
 } from '@shared/dates'
-import { dailyWellnessMessage } from '@shared/demo'
+import { dailyWellnessMessage } from '@shared/wellness'
 import { summariseLog, SYMPTOMS, moodOption } from '@shared/journal'
 import { greeting } from '@/lib/greeting'
 import { usePushNotifications } from '@/hooks/usePushNotifications'

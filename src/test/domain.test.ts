@@ -246,30 +246,35 @@ describe('reminder scheduling', () => {
   })
 })
 
-describe('demo data integrity', () => {
-  it('produces a plausible, fully populated example account', async () => {
-    const { createDemoProfile, createDemoCycleEntries, createDemoDailyLogs } = await import(
-      '@shared/demo'
-    )
-    const profile = createDemoProfile()
-    const cycles = createDemoCycleEntries()
-    const logs = createDemoDailyLogs()
-    expect(profile.preferred_name).toBe('Amara')
-    expect(cycles.length).toBeGreaterThanOrEqual(6)
-    expect(logs.length).toBeGreaterThanOrEqual(8)
-    cycles.forEach((c) => {
-      expect(c.start_date <= (c.end_date ?? c.start_date)).toBe(true)
-    })
-    const p = predictCycle({
-      entries: cycles,
+describe('a new account starts empty', () => {
+  it('creates a blank profile with nothing inherited', async () => {
+    const { createEmptyProfile, createDefaultPreferences } = await import('@shared/defaults')
+    const profile = createEmptyProfile('user-1', 'someone@example.com', 'Ada')
+
+    expect(profile.preferred_name).toBe('Ada')
+    expect(profile.avatar_url).toBeNull()
+    expect(profile.avatar_path).toBeNull()
+    expect(profile.last_period_start).toBeNull()
+    expect(profile.typical_cycle_length).toBeNull()
+    expect(profile.typical_period_length).toBeNull()
+    expect(profile.regularity).toBe('unknown')
+    expect(profile.onboarded).toBe(false)
+
+    const prefs = createDefaultPreferences('user-1')
+    expect(prefs.user_id).toBe('user-1')
+    expect(prefs.push_enabled).toBe(false)
+
+    // With nothing recorded, the prediction must refuse to invent a date.
+    const prediction = predictCycle({
+      entries: [],
       typicalCycleLength: profile.typical_cycle_length,
       typicalPeriodLength: profile.typical_period_length,
       regularity: profile.regularity,
       today: todayISO(),
     })
-    expect(p.intervalsObserved).toBeGreaterThanOrEqual(5)
-    expect(p.nextPeriodStart).not.toBeNull()
-    expect(p.confidence).not.toBe('none')
+    expect(prediction.nextPeriodStart).toBeNull()
+    expect(prediction.confidence).toBe('none')
+    expect(prediction.intervalsObserved).toBe(0)
   })
 })
 
@@ -311,7 +316,7 @@ describe('companion sharing', () => {
       // A malicious or stale row that tries to enable notes.
       link({ permissions: { ...DEFAULT_SHARE_PERMISSIONS, notes: true as never } }),
       {
-        ownerName: 'Amara Okafor',
+        ownerName: 'Ada Okafor',
         prediction: {
           ...EMPTY_PREDICTION,
           currentCycleDay: 12,
@@ -329,12 +334,12 @@ describe('companion sharing', () => {
     expect(serialised).not.toContain('private thought')
     expect(serialised).not.toContain('68')
     // Only a first name survives.
-    expect(view.ownerName).toBe('Amara')
+    expect(view.ownerName).toBe('Ada')
   })
 
   it('respects each permission independently', () => {
     const source = {
-      ownerName: 'Amara Okafor',
+      ownerName: 'Ada Okafor',
       prediction: { ...EMPTY_PREDICTION, currentCycleDay: 12, daysUntilNextPeriod: 16, nextPeriodStart: '2026-02-01' },
       logs: [],
       phase: null,

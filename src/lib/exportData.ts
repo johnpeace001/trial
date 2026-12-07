@@ -6,7 +6,7 @@ import { createBackend } from './backend'
 /**
  * Download a full copy of her own records.
  * Connected deployments stream the server-side export (the authoritative
- * record); demonstration mode builds the same shape from local storage.
+ * record); a device-only install builds the same shape from local storage.
  */
 export async function exportUserData(): Promise<void> {
   if (isBackendConfigured) {
@@ -35,9 +35,9 @@ export async function exportUserData(): Promise<void> {
   ])
   const payload = {
     application: 'EVORA',
-    mode: 'demonstration',
+    storage: 'device',
     exportedAt: new Date().toISOString(),
-    note: 'Fictional demonstration data. Predictions are estimates, never medical advice.',
+    note: 'Your personal record. Predictions are estimates, never medical advice.',
     profile,
     cycle_entries: cycles,
     daily_logs: logs,
@@ -46,7 +46,7 @@ export async function exportUserData(): Promise<void> {
   }
   triggerDownload(
     new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
-    `evora-demo-export-${new Date().toISOString().slice(0, 10)}.json`,
+    `evora-export-${new Date().toISOString().slice(0, 10)}.json`,
   )
   void api
 }
