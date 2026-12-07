@@ -64,6 +64,9 @@ empty and fills as you use it.
 VITE_INVITE_CODE="choose-a-long-code"
 ```
 
+Full walkthrough, including Netlify: [`docs/INVITE-SETUP.md`](docs/INVITE-SETUP.md).
+Quick version: `npm run invite` generates a code and writes both variables.
+
 The browser copy of the code is a convenience, not the gate. On a hosted deploy
 `EVORA_INVITE_CODE` is checked server-side by `/api/invite-signup`, which creates
 accounts with the admin API — so calling Supabase's public sign-up endpoint
@@ -77,7 +80,8 @@ directly gets you nothing.
 | `npm run build` | Type-check (`tsc --noEmit`) then production build to `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run typecheck` | Types only |
-| `npm test` | Vitest: domain maths, invite gate, sharing boundary, UI suite (51 tests) |
+| `npm run invite` | Generate an invite code and write it to `.env` |
+| `npm test` | Vitest: domain maths, invite gate, sharing boundary, UI suite (53 tests) |
 
 ---
 
@@ -402,13 +406,13 @@ is a single guard in `createBackend()`.
 
 ## 14. Verified behaviour
 
-`npm test` runs 49 checks:
+`npm test` runs 53 checks:
 
 - **Domain** — local-calendar date maths across DST and month boundaries, median
   cycle estimation, outlier rejection, phase and ovulation estimation, confidence
   labelling, overdue detection, 24-hour lead timing, 25-hour look-ahead, privacy
   wording, that a new account starts empty, the invite gate (client and
-  server), and the companion-link boundary
+  server, including the per-device use limit), and the companion-link boundary
   (token entropy, permission isolation, and proof that notes and weight cannot
   appear in a shared payload).
 - **Interface** — splash → auth transition, invite-refused sign-up, restore of a

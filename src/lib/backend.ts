@@ -25,7 +25,7 @@ import { ApiError, api } from './http'
 import { deleteMeta } from './idb'
 import { createDefaultPreferences, createEmptyProfile } from '@shared/defaults'
 import { todayISO } from '@shared/dates'
-import { assertInviteCode, markInviteAccepted } from '@shared/invite'
+import { assertInviteAvailable, assertInviteCode, markInviteAccepted } from '@shared/invite'
 import { predictCycle } from '@shared/cycle'
 import { computeReminderTime, reminderCopy, reminderDedupeKey } from '@shared/notifications'
 import { createShareToken, type ShareLink } from '@shared/share'
@@ -349,6 +349,7 @@ class DeviceBackend implements Backend {
     const normalised = email.trim().toLowerCase()
 
     assertInviteCode(inviteCode)
+    assertInviteAvailable()
 
     if (this.accounts().some((a) => a.email === normalised)) {
       throw new ApiError('An EVORA account already exists with this email.', 409, 'email_exists')

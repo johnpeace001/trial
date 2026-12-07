@@ -77,6 +77,22 @@ export function inviteUsesRemaining(): number {
   }
 }
 
+/**
+ * Stop a single code from quietly opening unlimited accounts on one device.
+ *
+ * This is a device-local guard, because that is where the ledger lives. On a
+ * hosted deployment the equivalent control is rotating `EVORA_INVITE_CODE`;
+ * a per-code count would need server state, and pretending otherwise would be
+ * worse than saying it plainly.
+ */
+export function assertInviteAvailable(): void {
+  if (inviteUsesRemaining() <= 0) {
+    throw new InviteError(
+      `This invite code has already opened ${INVITE_MAX_USES} accounts on this device. Ask the owner for a new code.`,
+    )
+  }
+}
+
 export function markInviteAccepted(): void {
   try {
     const used = Number(localStorage.getItem(INVITE_LEDGER_KEY) ?? '0')

@@ -40,3 +40,32 @@ describe('real sign-up through the device backend', () => {
     expect(back.session.user?.email).toBe('ada@example.com')
   })
 })
+
+describe('invite limits', () => {
+  it('stops a code being reused past the allowance on one device', async () => {
+    const backend = createBackend()
+    // The suite runs with the default allowance of 5.
+    for (let i = 0; i < 5; i += 1) {
+      await backend.signUp({
+        email: `person${i}@example.com`,
+        password: 'correct-horse-9',
+        preferredName: `Person ${i}`,
+        inviteCode: 'envite-test-code',
+      })
+      await backend.signOut()
+    }
+
+    await expect(
+      backend.signUp({
+        email: 'person6@example.com',
+        password: 'correct-horse-9',
+        preferredName: 'Person 6',
+        inviteCode: 'envite-test-code',
+      }),
+    ).rejects.toThrow(/already opened 5 accounts/i)
+
+    // And no sixth account was created.
+    const accounts = JSON.parse(localStorage.getItem('evora.device.accounts') ?? '[]')
+    expect(accounts).toHaveLength(5)
+  })
+})

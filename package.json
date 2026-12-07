@@ -2,7 +2,7 @@
   "name": "evora",
   "private": true,
   "version": "1.0.0",
-  "description": "EVORA — a personal women's wellness companion. Feel your rhythm. Understand your body.",
+  "description": "EVORA \u2014 a personal women's wellness companion. Feel your rhythm. Understand your body.",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -14,7 +14,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "lint": "tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "invite": "node scripts/set-invite.mjs"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.1",
