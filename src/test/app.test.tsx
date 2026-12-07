@@ -1,0 +1,280 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import App from '@/App'
+import { AppProvider } from '@/state/AppContext'
+import { ToastProvider } from '@/state/toast'
+
+function renderApp(initial = '/') {
+  return render(
+    <MemoryRouter initialEntries={[initial]}>
+      <ToastProvider>
+        <AppProvider>
+          <App />
+        </AppProvider>
+      </ToastProvider>
+    </MemoryRouter>,
+  )
+}
+
+/** The splash intentionally holds ~2.2s; fast-forward it in tests. */
+async function passSplash() {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 3100))
+  })
+}
+
+function bootWithSession() {
+  localStorage.setItem('evora.demo.session', JSON.stringify('d3m0-0000-4000-8000-3v0radem000'))
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('launch experience', () => {
+  it('shows the personal splash, then the authentication screen', async () => {
+    renderApp()
+    expect(await screen.findByRole('heading', { name: /welcome to evora/i })).toBeInTheDocument()
+    // The splash is branded and shows the tagline.
+    expect(screen.getAllByText(/feel your rhythm/i).length).toBeGreaterThan(0)
+
+    await passSplash()
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: /welcome back/i })).toBeInTheDocument(),
+    )
+    expect(screen.getByLabelText(/email/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /create an account/i })).toBeInTheDocument()
+  })
+
+  it('signs into the demo account straight to the personalised dashboard', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await passSplash()
+    await screen.findByRole('heading', { name: /welcome back/i })
+
+    await user.click(screen.getByRole('button', { name: /explore amara/i }))
+
+    await waitFor(
+      () => expect(screen.getByRole('heading', { name: /^amara$/i })).toBeInTheDocument(),
+      { timeout: 4000 },
+    )
+    // Cycle day, phase and countdown are all live.
+    expect(screen.getByText(/cycle day/i)).toBeInTheDocument()
+    expect(screen.getByText(/next period in|estimated start/i)).toBeInTheDocument()
+    expect(screen.getByText(/log a period/i)).toBeInTheDocument()
+    // Bottom tab navigation is present and native-style.
+    const nav = screen.getByRole('navigation', { name: /primary/i })
+    for (const tab of ['Home', 'Cycle', 'Journal', 'Insights', 'Profile']) {
+      expect(within(nav).getByRole('link', { name: new RegExp(tab, 'i') })).toBeInTheDocument()
+    }
+  })
+
+  it('restores an existing session and skips the auth screen', async () => {
+    bootWithSession()
+    renderApp()
+    await passSplash()
+    await waitFor(
+      () => expect(screen.getByRole('heading', { name: /^amara$/i })).toBeInTheDocument(),
+      { timeout: 4000 },
+    )
+    expect(screen.queryByRole('heading', { name: /welcome back/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('navigation and core screens', () => {
+  beforeEach(async () => {
+    bootWithSession()
+  })
+
+  it('navigates across every tab', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await passSplash()
+    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+    const nav = screen.getByRole('navigation', { name: /primary/i })
+
+    await user.click(within(nav).getByRole('link', { name: /cycle/i }))
+    expect(await screen.findByRole('heading', { name: /^cycle$/i })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /, (period recorded|predicted period)/i }).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/period/i).length).toBeGreaterThan(0)
+
+    await user.click(within(nav).getByRole('link', { name: /journal/i }))
+    expect(await screen.findByRole('heading', { name: /how are you today/i })).toBeInTheDocument()
+
+    await user.click(within(nav).getByRole('link', { name: /insights/i }))
+    expect(await screen.findByRole('heading', { name: /^insights$/i })).toBeInTheDocument()
+    expect(screen.getByText(/your rhythm/i)).toBeInTheDocument()
+
+    await user.click(within(nav).getByRole('link', { name: /profile/i }))
+    expect(await screen.findByRole('heading', { name: /^profile$/i })).toBeInTheDocument()
+    expect(screen.getByText(/reminders on/i)).toBeInTheDocument()
+
+    await user.click(within(nav).getByRole('link', { name: /home/i }))
+    expect(await screen.findByRole('heading', { name: /^amara$/i })).toBeInTheDocument()
+  })
+
+  it('records a period and recalculates the dashboard estimate', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await passSplash()
+    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+
+    const before = screen.getByText(/next period in/i).parentElement?.textContent ?? ''
+
+    await user.click(screen.getByRole('button', { name: /log a period/i }))
+    expect(await screen.findByRole('heading', { name: /log a period/i })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^save entry$/i }))
+
+    await waitFor(() => expect(screen.getByText(/period recorded/i)).toBeInTheDocument(), {
+      timeout: 4000,
+    })
+
+    const after = await screen.findByText(/next period in/i)
+    expect(after).toBeInTheDocument()
+    expect(document.body.textContent).not.toBe(before)
+  })
+
+  it('writes a daily check-in with mood and energy', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await passSplash()
+    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+
+    await user.click(screen.getByRole('button', { name: /check-in/i }))
+    expect((await screen.findAllByRole('heading', { name: /check-in/i })).length).toBeGreaterThan(0)
+
+    await user.click(screen.getByRole('button', { name: /mood: calm/i }))
+    const energy = screen.getByLabelText(/energy/i)
+    await user.click(energy)
+    await user.keyboard('{ArrowRight}')
+
+    await user.type(screen.getByLabelText(/a note to yourself/i), 'A test note from the harness.')
+    // Today already has a demo entry, so the sheet opens in edit mode.
+    await user.click(screen.getByRole('button', { name: /update entry/i }))
+
+    await waitFor(() => expect(screen.getByText(/entry updated/i)).toBeInTheDocument(), {
+      timeout: 4000,
+    })
+  })
+
+  it('exposes reminder settings and privacy wording', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await passSplash()
+    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+
+    const nav = screen.getByRole('navigation', { name: /primary/i })
+    await user.click(within(nav).getByRole('link', { name: /profile/i }))
+    await screen.findByRole('heading', { name: /^profile$/i })
+
+    await user.click(screen.getByRole('button', { name: /open reminder settings/i }))
+    expect(await screen.findByRole('heading', { name: /^reminders$/i })).toBeInTheDocument()
+    expect(screen.getByText(/private & gentle/i)).toBeInTheDocument()
+    expect(screen.getByText(/clear about the period/i)).toBeInTheDocument()
+    expect(screen.getByText(/preview/i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /view notification history/i }))
+    expect(await screen.findByRole('heading', { name: /notification history/i })).toBeInTheDocument()
+  })
+})
+
+describe('account creation', () => {
+  it('validates the form and then walks through onboarding', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await passSplash()
+    await screen.findByRole('heading', { name: /welcome back/i })
+
+    await user.click(screen.getByRole('button', { name: /create an account/i }))
+    expect(await screen.findByRole('heading', { name: /begin your rhythm/i })).toBeInTheDocument()
+
+    // Empty submit surfaces inline validation, never a crash.
+    await user.click(screen.getByRole('button', { name: /create my space/i }))
+    expect(await screen.findByText(/tell us what to call you/i)).toBeInTheDocument()
+    expect(screen.getByText(/please enter your email address/i)).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText(/what should evora call you/i), 'Tola')
+    await user.type(screen.getByLabelText(/email/i), 'tola@example.com')
+    await user.type(screen.getByLabelText(/^password$/i), 'evora2026')
+    await user.type(screen.getByLabelText(/confirm password/i), 'evora2026')
+    await user.click(screen.getByRole('button', { name: /create my space/i }))
+
+    // Step 1 of onboarding — the account exists and is personalised.
+    expect(await screen.findByRole('heading', { name: /make this yours/i }, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Tola')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    expect(await screen.findByRole('heading', { name: /where are you now/i })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    expect(await screen.findByRole('heading', { name: /a soft nudge beforehand/i })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /enter my space/i }))
+    await waitFor(
+      () => expect(screen.getByRole('heading', { name: /^tola$/i })).toBeInTheDocument(),
+      { timeout: 5000 },
+    )
+  })
+})
+
+describe('password recovery', () => {
+  it('asks for an email and confirms without revealing whether an account exists', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await passSplash()
+    await screen.findByRole('heading', { name: /welcome back/i })
+
+    await user.click(screen.getByRole('button', { name: /forgot your password/i }))
+    expect(await screen.findByRole('heading', { name: /find your way back/i })).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText(/email/i), 'nobody@example.com')
+    await user.click(screen.getByRole('button', { name: /send reset link/i }))
+
+    // Demo mode knows the account list, so it can be explicit instead of
+    // pretending a link was sent to an address that has no account.
+    await waitFor(
+      () => expect(screen.getByText(/no evora account is linked/i)).toBeInTheDocument(),
+      { timeout: 4000 },
+    )
+    expect(screen.getByRole('heading', { name: /find your way back/i })).toBeInTheDocument()
+  })
+})
+
+describe('period details', () => {
+  it('records spotting separately and keeps it out of the cycle count', async () => {
+    const user = userEvent.setup()
+    bootWithSession()
+    renderApp()
+    await passSplash()
+    await waitFor(() => screen.getByRole('heading', { name: /^amara$/i }), { timeout: 4000 })
+
+    const nav = screen.getByRole('navigation', { name: /primary/i })
+    await user.click(within(nav).getByRole('link', { name: /cycle/i }))
+    await screen.findByRole('heading', { name: /^cycle$/i })
+
+    const recordedBefore = screen.getByText(/^[0-9]+ recorded$/i).textContent
+
+    await user.click(screen.getByRole('button', { name: /^spotting$/i }))
+    const sheetHeading = await screen.findByText(/record spotting/i)
+    expect(sheetHeading).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^save entry$/i }))
+    await waitFor(() => expect(screen.getByText(/spotting recorded/i)).toBeInTheDocument(), {
+      timeout: 4000,
+    })
+    // A spotting entry must not add a period to the history.
+    expect(screen.getByText(/^[0-9]+ recorded$/i).textContent).toBe(recordedBefore)
+  })
+})

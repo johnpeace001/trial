@@ -1,0 +1,256 @@
+import { describe, expect, it } from 'vitest'
+import {
+  addDays,
+  daysBetween,
+  formatShortDate,
+  mondayOffset,
+  toISODate,
+  todayISO,
+  zoneOffsetLabel,
+  zonedTimeToUtc,
+} from '@shared/dates'
+import {
+  confidenceLabel,
+  cycleIntervals,
+  median,
+  periodStarts,
+  predictCycle,
+} from '@shared/cycle'
+import { computeReminderTime, isDue, reminderCopy } from '@shared/notifications'
+import type { CycleEntry } from '@shared/types'
+
+const entry = (start: string, end: string | null, spotting = false): CycleEntry => ({
+  id: start,
+  user_id: 'u1',
+  start_date: start,
+  end_date: end,
+  flow: 'medium',
+  is_spotting: spotting,
+  notes: null,
+  created_at: '',
+  updated_at: '',
+})
+
+describe('dates', () => {
+  it('treats ISO dates as local calendar days (no UTC drift)', () => {
+    expect(toISODate(new Date(2026, 0, 1))).toBe('2026-01-01')
+    expect(toISODate(new Date(2026, 11, 31))).toBe('2026-12-31')
+  })
+
+  it('counts whole days across a DST boundary', () => {
+    // Europe/London DST starts 2026-03-29 — a naive ms diff would be 0.958 days.
+    expect(daysBetween('2026-03-28', '2026-03-30')).toBe(2)
+  })
+
+  it('adds days across month and year boundaries', () => {
+    expect(addDays('2026-01-31', 1)).toBe('2026-02-01')
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
+  })
+
+  it('builds a Monday-first grid', () => {
+    expect(mondayOffset('2026-12-07')).toBe(0) // a Monday
+    expect(mondayOffset('2026-12-06')).toBe(6) // a Sunday
+  })
+
+  it('formats dates without a timezone library', () => {
+    expect(formatShortDate('2026-12-07')).toBe('Dec 7')
+    expect(zoneOffsetLabel('Africa/Lagos')).toMatch(/UTC\+1|GMT\+1|WAT/)
+  })
+
+  it('converts a local wall-clock time in a zone to the correct instant', () => {
+    const nineAmLagos = zonedTimeToUtc('2026-12-07', 9, 0, 'Africa/Lagos')
+    expect(nineAmLagos.toISOString()).toBe('2026-12-07T08:00:00.000Z')
+  })
+})
+
+describe('cycle prediction', () => {
+  it('ignores spotting when finding period starts', () => {
+    const starts = periodStarts([
+      entry('2026-10-01', '2026-10-05'),
+      entry('2026-10-20', '2026-10-20', true),
+      entry('2026-11-01', '2026-11-05'),
+    ])
+    expect(starts).toEqual(['2026-11-01', '2026-10-01'])
+  })
+
+  it('filters implausible intervals', () => {
+    expect(cycleIntervals(['2026-01-01', '2026-01-03', '2026-02-01', '2026-03-01'])).toEqual([
+      29, 28,
+    ])
+  })
+
+  it('uses the median so one outlier does not drag the estimate', () => {
+    expect(median([26, 28, 45, 29, 27])).toBe(28)
+  })
+
+  it('never assumes 28 days when she reports her own length', () => {
+    const p = predictCycle({
+      entries: [entry('2026-11-15', '2026-11-19')],
+      typicalCycleLength: 33,
+      typicalPeriodLength: 5,
+      regularity: 'regular',
+      today: '2026-12-07',
+    })
+    expect(p.effectiveCycleLength).toBe(33)
+    expect(p.cycleLengthSource).toBe('profile')
+    expect(p.nextPeriodStart).toBe('2026-12-18')
+    expect(p.currentCycleDay).toBe(23)
+    expect(p.daysUntilNextPeriod).toBe(11)
+  })
+
+  it('flags insufficient history honestly', () => {
+    const p = predictCycle({
+      entries: [entry('2026-11-15', '2026-11-19')],
+      typicalCycleLength: null,
+      typicalPeriodLength: null,
+      regularity: 'unknown',
+      today: '2026-12-07',
+    })
+    expect(p.insufficientHistory).toBe(true)
+    expect(p.confidence).toBe('low')
+    expect(confidenceLabel(p.confidence)).toBe('Low confidence')
+    // Still projects something using the conservative default, labelled as such.
+    expect(p.nextPeriodStart).toBe('2026-12-13')
+    expect(p.cycleLengthSource).toBe('none')
+  })
+
+  it('derives a high-confidence rhythm from several consistent cycles', () => {
+    const p = predictCycle({
+      entries: [
+        entry('2026-07-01', '2026-07-05'),
+        entry('2026-07-29', '2026-08-02'),
+        entry('2026-08-26', '2026-08-30'),
+        entry('2026-09-23', '2026-09-27'),
+        entry('2026-10-21', '2026-10-25'),
+        entry('2026-11-18', '2026-11-22'),
+      ],
+      typicalCycleLength: 28,
+      typicalPeriodLength: 5,
+      regularity: 'regular',
+      today: '2026-12-07',
+    })
+    expect(p.intervalsObserved).toBe(5)
+    expect(p.medianCycleLength).toBe(28)
+    expect(p.confidence).toBe('high')
+    expect(p.insufficientHistory).toBe(false)
+    expect(p.nextPeriodStart).toBe('2026-12-16')
+    expect(p.currentPhase).toBe('luteal')
+  })
+
+  it('does not claim high confidence for irregular cycles', () => {
+    const p = predictCycle({
+      entries: [
+        entry('2026-07-01', null),
+        entry('2026-07-24', null),
+        entry('2026-08-25', null),
+        entry('2026-09-20', null),
+        entry('2026-10-25', null),
+      ],
+      typicalCycleLength: null,
+      typicalPeriodLength: null,
+      regularity: 'irregular',
+      today: '2026-11-01',
+    })
+    expect(p.isIrregular).toBe(true)
+    expect(p.confidence).not.toBe('high')
+  })
+
+  it('recognises an overdue cycle without inventing a new date', () => {
+    const p = predictCycle({
+      entries: [entry('2026-10-01', '2026-10-05'), entry('2026-11-01', '2026-11-05')],
+      typicalCycleLength: 28,
+      typicalPeriodLength: 5,
+      regularity: 'regular',
+      today: '2026-12-10',
+    })
+    expect(p.isOverdue).toBe(true)
+    expect(p.overdueDays).toBeGreaterThan(0)
+    expect(p.daysUntilNextPeriod).toBeNull()
+  })
+
+  it('estimates ovulation roughly two weeks before the next period', () => {
+    const p = predictCycle({
+      entries: [entry('2026-11-01', '2026-11-05')],
+      typicalCycleLength: 28,
+      typicalPeriodLength: 5,
+      regularity: 'regular',
+      today: '2026-11-10',
+    })
+    expect(p.nextPeriodStart).toBe('2026-11-29')
+    expect(p.ovulationDate).toBe('2026-11-15')
+    expect(p.fertileWindowStart).toBe('2026-11-10')
+    expect(p.fertileWindowEnd).toBe('2026-11-16')
+  })
+})
+
+describe('reminder scheduling', () => {
+  it('schedules at least 24 hours before the estimated start', () => {
+    const result = computeReminderTime({
+      estimatedStart: '2026-12-20',
+      leadTimeHours: 24,
+      timezone: 'Africa/Lagos',
+      reminderHour: 9,
+      now: new Date('2026-12-07T00:00:00Z'),
+    })
+    expect(result).not.toBeNull()
+    const leadHours = (new Date('2026-12-20T00:00:00+01:00').getTime() - result!.sendAt.getTime()) / 3_600_000
+    expect(leadHours).toBeGreaterThanOrEqual(24)
+  })
+
+  it('falls inside the 25-hour look-ahead so a 30-minute cron never misses it', () => {
+    const sendAt = new Date(Date.now() + 20 * 3_600_000)
+    expect(isDue(sendAt, new Date())).toBe(true)
+    expect(isDue(new Date(Date.now() + 40 * 3_600_000), new Date())).toBe(false)
+  })
+
+  it('returns null once the estimated start has passed', () => {
+    const result = computeReminderTime({
+      estimatedStart: '2026-12-01',
+      leadTimeHours: 24,
+      timezone: 'UTC',
+      reminderHour: 9,
+      now: new Date('2026-12-07T12:00:00Z'),
+    })
+    expect(result).toBeNull()
+  })
+
+  it('uses privacy-friendly wording by default', () => {
+    const copy = reminderCopy('gentle', '2026-12-20', '2026-12-19')
+    expect(copy.title).toBe('A gentle reminder from EVORA')
+    expect(copy.body.toLowerCase()).not.toContain('period')
+  })
+
+  it('only mentions the period when she opts in, and never promises it', () => {
+    const copy = reminderCopy('detailed', '2026-12-20', '2026-12-19')
+    expect(copy.body.toLowerCase()).toContain('estimated')
+    expect(copy.body.toLowerCase()).toContain('never a promise')
+  })
+})
+
+describe('demo data integrity', () => {
+  it('produces a plausible, fully populated example account', async () => {
+    const { createDemoProfile, createDemoCycleEntries, createDemoDailyLogs } = await import(
+      '@shared/demo'
+    )
+    const profile = createDemoProfile()
+    const cycles = createDemoCycleEntries()
+    const logs = createDemoDailyLogs()
+    expect(profile.preferred_name).toBe('Amara')
+    expect(cycles.length).toBeGreaterThanOrEqual(6)
+    expect(logs.length).toBeGreaterThanOrEqual(8)
+    cycles.forEach((c) => {
+      expect(c.start_date <= (c.end_date ?? c.start_date)).toBe(true)
+    })
+    const p = predictCycle({
+      entries: cycles,
+      typicalCycleLength: profile.typical_cycle_length,
+      typicalPeriodLength: profile.typical_period_length,
+      regularity: profile.regularity,
+      today: todayISO(),
+    })
+    expect(p.intervalsObserved).toBeGreaterThanOrEqual(5)
+    expect(p.nextPeriodStart).not.toBeNull()
+    expect(p.confidence).not.toBe('none')
+  })
+})
