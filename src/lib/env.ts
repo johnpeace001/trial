@@ -36,5 +36,31 @@ export const hasVapidPublicKey = Boolean(
   env.vapidPublicKey && !env.vapidPublicKey.includes('BPublicKeyOnly'),
 )
 
-export const APP_VERSION = '1.0.0'
+export const APP_VERSION = '1.1.0'
+
+/**
+ * Build identification.
+ *
+ * Deploying a PWA makes "is this the new one?" a genuinely hard question: the
+ * service worker may serve a cached shell, and there is no way to compare
+ * timestamps by eye. So every build carries a stamp, and Profile shows it.
+ *
+ * `VITE_BUILD_STAMP` is set at build time; when it is absent (a bare
+ * `npm run dev`) we fall back to the build date so the value is never blank.
+ */
+export const APP_BUILD_STAMP =
+  (import.meta.env?.VITE_BUILD_STAMP as string | undefined) ||
+  new Date().toISOString().slice(0, 16).replace('T', ' ')
+
+/**
+ * What this build can do, in the form you can read off the Profile screen.
+ * Ordered so newer capabilities are listed last.
+ */
+export const APP_FEATURES = [
+  'daily-life',
+  'doctor-summary',
+  'companion-links',
+] as const
+
+/** Shown next to the version so a stale cached shell is obvious immediately. */
 export const APP_BUILD_LABEL = 'Preview build'

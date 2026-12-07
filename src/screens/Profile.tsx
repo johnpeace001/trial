@@ -42,7 +42,7 @@ import { useInstallPrompt } from '@/hooks/useInstallPrompt'
 import { preparePortrait } from '@/lib/image'
 import { openSummary } from '@/lib/summary'
 import { ShareManager } from '@/components/app/ShareManager'
-import { APP_VERSION, isBackendConfigured } from '@/lib/env'
+import { APP_BUILD_STAMP, APP_FEATURES, APP_VERSION, isBackendConfigured } from '@/lib/env'
 import { formatLongDate, formatShortDate, guessTimeZone, zoneOffsetLabel } from '@shared/dates'
 import { reminderCopy } from '@shared/notifications'
 import type { PrivacyLevel } from '@shared/types'
@@ -498,9 +498,15 @@ export function ProfileScreen() {
           </Disclaimer>
         </div>
 
-        <p className="mt-5 text-center text-[10px] uppercase tracking-[0.18em] text-ink-muted/70">
-          Evora v{APP_VERSION} · feel your rhythm
-        </p>
+        <div className="mt-5 text-center">
+          <p className="text-[10px] uppercase tracking-[0.18em] text-ink-muted/70">
+            Evora v{APP_VERSION} · feel your rhythm
+          </p>
+          {/* A readable build stamp. If this says anything other than the newest
+              build, the browser is serving a cached shell. */}
+          <p className="mt-1 text-[9.5px] tabular text-ink-muted/60">build {APP_BUILD_STAMP}</p>
+          <p className="mt-0.5 text-[9px] text-ink-muted/50">{APP_FEATURES.join(' · ')}</p>
+        </div>
       </div>
 
       {/* Name editor */}

@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
+    "build:stamped": "VITE_BUILD_STAMP=$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d-%H%M) npm run build",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "lint": "tsc -b",
