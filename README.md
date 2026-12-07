@@ -67,7 +67,7 @@ Any account you create in demonstration mode is stored only in that browser’s
 | `npm run build` | Type-check (`tsc --noEmit`) then production build to `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm run typecheck` | Types only |
-| `npm test` | Vitest: domain maths + full UI navigation suite (41 tests) |
+| `npm test` | Vitest: domain maths + full UI navigation suite (43 tests) |
 
 ---
 
@@ -333,7 +333,7 @@ is a single guard in `createBackend()`.
 
 ## 13. Verified behaviour
 
-`npm test` runs 41 checks:
+`npm test` runs 43 checks:
 
 - **Domain** — local-calendar date maths across DST and month boundaries, median
   cycle estimation, outlier rejection, phase and ovulation estimation, confidence

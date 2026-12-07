@@ -242,8 +242,15 @@ async function loadHandler(
   return mod.handler
 }
 
+/** Mimics the event Netlify passes to a scheduled function. */
+const CRON_EVENT = {
+  httpMethod: 'POST',
+  headers: { 'x-netlify-event': 'schedule' },
+}
+
 describe('scheduled reminder sweep', () => {
   beforeEach(() => {
+    process.env.EVORA_PUSH_TEST_TOKEN = 'test-sweep-token'
     process.env.SUPABASE_URL = 'https://example.supabase.co'
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role'
     process.env.VAPID_PUBLIC_KEY = 'pub'
@@ -256,7 +263,7 @@ describe('scheduled reminder sweep', () => {
     const { tables } = seed(addDays(todayISO(), 12), sentLog)
     const handler = await loadHandler(tables, sentLog)
 
-    const response = await handler({ httpMethod: 'GET', headers: {} } as never)
+    const response = await handler(CRON_EVENT as never, {} as never)
     const body = JSON.parse((response as { body: string }).body)
 
     expect(body.ok).toBe(true)
@@ -277,14 +284,14 @@ describe('scheduled reminder sweep', () => {
     const { tables } = seed(start, sentLog)
     const handler = await loadHandler(tables, sentLog)
 
-    const first = await handler({ httpMethod: 'GET', headers: {} } as never)
+    const first = await handler(CRON_EVENT as never, {} as never)
     const firstBody = JSON.parse((first as { body: string }).body)
     expect(firstBody.sent).toBe(1)
     expect(sentLog).toHaveLength(1)
     expect(tables.scheduled_notifications[0].status).toBe('sent')
 
     // Second sweep — the duplicate guard must hold.
-    const second = await handler({ httpMethod: 'GET', headers: {} } as never)
+    const second = await handler(CRON_EVENT as never, {} as never)
     const secondBody = JSON.parse((second as { body: string }).body)
     expect(secondBody.sent).toBe(0)
     expect(sentLog).toHaveLength(1)
@@ -295,9 +302,9 @@ describe('scheduled reminder sweep', () => {
     const sentLog: string[] = []
     const { tables } = seed(start, sentLog)
     const handler = await loadHandler(tables, sentLog)
-    await handler({ httpMethod: 'GET', headers: {} } as never)
-    await handler({ httpMethod: 'GET', headers: {} } as never)
-    await handler({ httpMethod: 'GET', headers: {} } as never)
+    await handler(CRON_EVENT as never, {} as never)
+    await handler(CRON_EVENT as never, {} as never)
+    await handler(CRON_EVENT as never, {} as never)
     expect(tables.scheduled_notifications).toHaveLength(1)
   })
 
@@ -305,7 +312,7 @@ describe('scheduled reminder sweep', () => {
     const sentLog: string[] = []
     const { tables } = seed(addDays(todayISO(), 12), sentLog)
     const handler = await loadHandler(tables, sentLog)
-    await handler({ httpMethod: 'GET', headers: {} } as never)
+    await handler(CRON_EVENT as never, {} as never)
     const original = tables.scheduled_notifications[0].target_date
 
     // She logs a new period today, so the estimate moves.
@@ -321,7 +328,7 @@ describe('scheduled reminder sweep', () => {
       updated_at: todayISO(),
     })
 
-    await handler({ httpMethod: 'GET', headers: {} } as never)
+    await handler(CRON_EVENT as never, {} as never)
     const superseded = tables.scheduled_notifications.find((r) => r.target_date === original)
     expect(superseded?.status).toBe('cancelled')
     const active = tables.scheduled_notifications.filter((r) => r.status === 'scheduled')
@@ -333,7 +340,7 @@ describe('scheduled reminder sweep', () => {
     const sentLog: string[] = []
     const { tables } = seed(addDays(todayISO(), 2), sentLog)
     const handler = await loadHandler(tables, sentLog, { failPush: true })
-    const response = await handler({ httpMethod: 'GET', headers: {} } as never)
+    const response = await handler(CRON_EVENT as never, {} as never)
     const body = JSON.parse((response as { body: string }).body)
     expect(body.sent).toBe(0)
     expect(body.failed).toBe(1)
@@ -345,7 +352,7 @@ describe('scheduled reminder sweep', () => {
     const { tables } = seed(addDays(todayISO(), 2), sentLog)
     ;(tables.notification_preferences[0] as Row).reminders_enabled = false
     const handler = await loadHandler(tables, sentLog)
-    const response = await handler({ httpMethod: 'GET', headers: {} } as never)
+    const response = await handler(CRON_EVENT as never, {} as never)
     const body = JSON.parse((response as { body: string }).body)
     expect(body.usersConsidered).toBe(0)
     expect(sentLog).toHaveLength(0)
@@ -355,8 +362,29 @@ describe('scheduled reminder sweep', () => {
     const sentLog: string[] = []
     const { tables } = seed(addDays(todayISO(), 2), sentLog)
     const handler = await loadHandler(tables, sentLog)
-    const response = await handler({ httpMethod: 'POST', headers: {} } as never)
+    const response = await handler({ httpMethod: 'POST', headers: {} } as never, {} as never)
     expect((response as { statusCode: number }).statusCode).toBe(401)
+  })
+
+  it('also refuses a bare GET from the open internet', async () => {
+    const sentLog: string[] = []
+    const { tables } = seed(addDays(todayISO(), 2), sentLog)
+    const handler = await loadHandler(tables, sentLog)
+    const response = await handler({ httpMethod: 'GET', headers: {} } as never, {} as never)
+    expect((response as { statusCode: number }).statusCode).toBe(401)
+    expect(sentLog).toHaveLength(0)
+  })
+
+  it('accepts a token-authenticated manual run', async () => {
+    const sentLog: string[] = []
+    const { tables } = seed(addDays(todayISO(), 2), sentLog)
+    const handler = await loadHandler(tables, sentLog)
+    const response = await handler({
+      httpMethod: 'POST',
+      headers: { 'x-evora-cron': 'test-sweep-token' },
+    } as never, {} as never)
+    expect((response as { statusCode: number }).statusCode).toBe(200)
+    expect(sentLog).toHaveLength(1)
   })
 
   it('keeps the delivery instant at least a day before the estimate', async () => {
@@ -364,7 +392,7 @@ describe('scheduled reminder sweep', () => {
     const sentLog: string[] = []
     const { tables } = seed(start, sentLog)
     const handler = await loadHandler(tables, sentLog)
-    await handler({ httpMethod: 'GET', headers: {} } as never)
+    await handler(CRON_EVENT as never, {} as never)
     const row = tables.scheduled_notifications[0]
     const localStartDay = zonedTimeToUtc(String(row.target_date), 0, 0, 'Africa/Lagos')
     const leadHours =
@@ -386,7 +414,7 @@ describe('quiet hours never reduce notice', () => {
     ;(tables.notification_preferences[0] as Row).lead_time_hours = 36
 
     const handler = await loadHandler(tables, sentLog)
-    await handler({ httpMethod: 'GET', headers: {} } as never)
+    await handler(CRON_EVENT as never, {} as never)
 
     const row = tables.scheduled_notifications[0]
     const localStartDay = zonedTimeToUtc(String(row.target_date), 0, 0, 'Africa/Lagos')

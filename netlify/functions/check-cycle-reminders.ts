@@ -25,19 +25,22 @@ export const handler: Handler = async (event: HandlerEvent) => {
   const startedAt = Date.now()
   const now = new Date()
 
-  const isScheduledInvocation =
-    event.headers['x-netlify-event'] === 'schedule' ||
-    event.httpMethod === 'GET' ||
-    Boolean(event.headers['x-evora-cron'])
+  // Only Netlify's own scheduler — or a caller presenting the shared secret —
+  // may run a sweep. An ordinary HTTP request must never trigger deliveries.
+  const isScheduledInvocation = event.headers['x-netlify-event'] === 'schedule'
+  const token = process.env.EVORA_PUSH_TEST_TOKEN
+  const provided =
+    event.headers['x-evora-cron'] ||
+    event.headers.authorization?.replace(/^Bearer\s+/i, '') ||
+    ''
+  const tokenMatches = Boolean(token) && provided.length > 0 && provided === token
 
-  // Manual invocation (curl / dashboard test) requires the shared token.
-  if (!isScheduledInvocation) {
-    const token = process.env.EVORA_PUSH_TEST_TOKEN
-    const provided =
-      event.headers['x-evora-cron'] || event.headers.authorization?.replace(/^Bearer\s+/i, '')
-    if (!token || provided !== token) {
-      return json(401, { error: 'Unauthorized sweep invocation' })
-    }
+  if (!isScheduledInvocation && !tokenMatches) {
+    return json(401, {
+      error: 'Unauthorized sweep invocation',
+      code: 'unauthorized',
+      hint: 'Trigger this from the Netlify scheduled event, or send x-evora-cron with EVORA_PUSH_TEST_TOKEN.',
+    })
   }
 
   if (!isConfigured()) {
