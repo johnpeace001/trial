@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppShell } from '@/components/app/AppShell'
 import { Splash } from '@/screens/Splash'
@@ -7,8 +7,15 @@ import { OnboardingScreen } from '@/screens/Onboarding'
 import { HomeScreen } from '@/screens/Home'
 import { CycleScreen } from '@/screens/Cycle'
 import { JournalScreen } from '@/screens/Journal'
-import { InsightsScreen } from '@/screens/Insights'
 import { ProfileScreen } from '@/screens/Profile'
+
+/**
+ * Charts are ~400 KB of Recharts. Loading them only when Insights opens keeps
+ * the first paint light — the dashboard is what she needs in the first second.
+ */
+const InsightsScreen = lazy(() =>
+  import('@/screens/Insights').then((m) => ({ default: m.InsightsScreen })),
+)
 import { useApp } from '@/state/AppContext'
 import { SyncSubscriptionWatcher } from '@/components/app/SyncSubscriptionWatcher'
 import { SharedViewScreen } from '@/screens/SharedView'
@@ -94,12 +101,39 @@ export default function App() {
           <Route path="/" element={<HomeScreen />} />
           <Route path="/cycle" element={<CycleScreen />} />
           <Route path="/journal" element={<JournalScreen />} />
-          <Route path="/insights" element={<InsightsScreen />} />
+          <Route
+            path="/insights"
+            element={
+              <Suspense fallback={<ScreenLoading />}>
+                <InsightsScreen />
+              </Suspense>
+            }
+          />
           <Route path="/profile" element={<ProfileScreen />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>
+  )
+}
+
+/** Calm placeholder while a lazily-loaded screen arrives — no spinner theatre. */
+function ScreenLoading() {
+  return (
+    <div className="screen screen-pad-bottom" aria-busy="true" aria-live="polite">
+      <div className="h-3 w-24 animate-pulse rounded-full bg-botanical/10" />
+      <div className="mt-3 h-8 w-44 animate-pulse rounded-2xl bg-botanical/10" />
+      <div className="mt-6 space-y-3">
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className="h-24 animate-pulse rounded-3xl bg-botanical/[0.06]"
+            style={{ animationDelay: `${i * 120}ms` }}
+          />
+        ))}
+      </div>
+      <span className="sr-only">Loading your insights</span>
+    </div>
   )
 }
