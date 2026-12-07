@@ -18,9 +18,16 @@ export function AppShell() {
     window.scrollTo({ top: 0, behavior: 'auto' })
   }, [location.pathname])
 
+  // Changing the key re-mounts the screen, which restarts its entrance animation
+  // and makes tab switches read as real transitions rather than instant swaps.
+  const [screenKey, setScreenKey] = useState(location.pathname)
+  useEffect(() => {
+    setScreenKey(location.pathname)
+  }, [location.pathname])
+
   return (
     <div className="app-shell">
-      <main className="relative flex flex-1 flex-col">
+      <main key={screenKey} className="relative flex flex-1 flex-col animate-screen-in">
         <Outlet />
       </main>
 

@@ -124,6 +124,45 @@ export default {
           '0%': { backgroundPosition: '-200% 0' },
           '100%': { backgroundPosition: '200% 0' },
         },
+        // Screen change: settles in with a soft lift, like a native push.
+        'screen-in': {
+          '0%': { opacity: '0', transform: 'translateY(14px) scale(0.988)' },
+          '60%': { opacity: '1' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+        },
+        // Sheet dismissal — mirrors the entry so closing never snaps.
+        'sheet-down': {
+          '0%': { transform: 'translateY(0)' },
+          '100%': { transform: 'translateY(100%)' },
+        },
+        'fade-out': {
+          '0%': { opacity: '1' },
+          '100%': { opacity: '0' },
+        },
+        // Staggered card entrance.
+        'card-in': {
+          '0%': { opacity: '0', transform: 'translateY(18px) scale(0.985)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+        },
+        // Active tab icon: a small, springy acknowledgement.
+        pop: {
+          '0%': { transform: 'scale(1)' },
+          '45%': { transform: 'scale(1.22)' },
+          '100%': { transform: 'scale(1.08)' },
+        },
+        // Ring draw-in handled by transition, this nudges the centre content.
+        'scale-in': {
+          '0%': { opacity: '0', transform: 'scale(0.82)' },
+          '100%': { opacity: '1', transform: 'scale(1)' },
+        },
+        'slide-up-fade': {
+          '0%': { opacity: '0', transform: 'translateY(10px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        'glow-pulse': {
+          '0%, 100%': { opacity: '0.35', transform: 'scale(1)' },
+          '50%': { opacity: '0.7', transform: 'scale(1.06)' },
+        },
       },
       animation: {
         'fade-in': 'fade-in 700ms ease-out both',
@@ -134,9 +173,17 @@ export default {
         bloom: 'bloom 900ms cubic-bezier(0.22,1,0.36,1) both',
         breathe: 'breathe 9s ease-in-out infinite',
         drift: 'drift 7s ease-in-out infinite',
-        'sheet-up': 'sheet-up 340ms cubic-bezier(0.22,1,0.36,1) both',
-        'fade-backdrop': 'fade-backdrop 240ms ease-out both',
+        'sheet-up': 'sheet-up 420ms cubic-bezier(0.16,1,0.3,1) both',
+        'sheet-down': 'sheet-down 300ms cubic-bezier(0.4,0,1,1) both',
+        'fade-backdrop': 'fade-backdrop 280ms ease-out both',
+        'fade-out': 'fade-out 260ms ease-in both',
         shimmer: 'shimmer 2.4s linear infinite',
+        'screen-in': 'screen-in 460ms cubic-bezier(0.16,1,0.3,1) both',
+        'card-in': 'card-in 620ms cubic-bezier(0.16,1,0.3,1) both',
+        pop: 'pop 420ms cubic-bezier(0.34,1.56,0.64,1) both',
+        'scale-in': 'scale-in 620ms cubic-bezier(0.16,1,0.3,1) both',
+        'slide-up-fade': 'slide-up-fade 560ms cubic-bezier(0.16,1,0.3,1) both',
+        'glow-pulse': 'glow-pulse 6s ease-in-out infinite',
       },
       transitionTimingFunction: {
         gentle: 'cubic-bezier(0.22, 1, 0.36, 1)',

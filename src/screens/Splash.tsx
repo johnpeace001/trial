@@ -126,7 +126,7 @@ export function Splash({ onDone, holdUntilReady = false }: SplashProps) {
               className="pointer-events-none absolute inset-x-6 -bottom-2 h-28 rounded-[60%] bg-botanical/10 blur-2xl"
               aria-hidden
             />
-            <div className="relative mx-auto aspect-[4/5] w-[86%] overflow-hidden rounded-[2.25rem] bg-sage-mist shadow-[0_30px_60px_-30px_rgba(69,91,73,0.45)] ring-1 ring-white/60">
+            <div className="relative mx-auto aspect-[4/5] w-[86%] animate-rise-slow overflow-hidden rounded-[2.25rem] bg-sage-mist shadow-[0_30px_60px_-30px_rgba(69,91,73,0.45)] ring-1 ring-white/60 [animation-delay:120ms]">
               <img
                 src={portrait ?? DEMO_PORTRAIT}
                 srcSet={
@@ -138,8 +138,8 @@ export function Splash({ onDone, holdUntilReady = false }: SplashProps) {
                 alt=""
                 onLoad={() => setPhotoLoaded(true)}
                 onError={() => setPhotoLoaded(true)}
-                className={`h-full w-full object-cover transition-[opacity,transform] duration-[1800ms] ease-gentle ${
-                  photoLoaded ? 'scale-100 opacity-100' : 'scale-[1.045] opacity-0'
+                className={`h-full w-full object-cover transition-[opacity,transform] duration-[2200ms] ease-gentle ${
+                  photoLoaded ? 'scale-100 opacity-100' : 'scale-[1.08] opacity-0'
                 }`}
                 draggable={false}
               />

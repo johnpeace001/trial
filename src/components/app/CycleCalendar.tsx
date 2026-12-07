@@ -167,7 +167,7 @@ export function CycleCalendar({
         ))}
       </div>
 
-      <div className="space-y-0.5">
+      <div key={month} className="animate-fade-in space-y-0.5">
         {weeks.map((week, wi) => (
           <div key={wi} className="grid grid-cols-7 gap-y-0.5">
             {week.map((day) => (

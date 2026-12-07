@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { CyclePrediction } from '@shared/types'
 
 interface CycleRingProps {
@@ -34,6 +34,16 @@ export function CycleRing({ prediction, size = 232, stroke = 10, children }: Cyc
     return Math.min(1, currentCycleDay / length)
   }, [currentCycleDay, length])
 
+  /**
+   * Draw the arc on entry instead of presenting it fully formed — the sweep
+   * makes the cycle's length legible at a glance.
+   */
+  const [drawn, setDrawn] = useState(0)
+  useEffect(() => {
+    const t = window.setTimeout(() => setDrawn(progress), 120)
+    return () => window.clearTimeout(t)
+  }, [progress])
+
   const periodFraction = Math.min(1, periodLength / length)
   const ovulationIndex = ovulationDate && lastPeriodStart ? length - 14 : Math.round(length * 0.5)
 
@@ -45,7 +55,7 @@ export function CycleRing({ prediction, size = 232, stroke = 10, children }: Cyc
     unknown: '#A7B49B',
   }
 
-  const angle = progress * 360 - 90
+  const angle = drawn * 360 - 90
 
   return (
     <div className="relative" style={{ width: size, height: size }}>
@@ -105,10 +115,10 @@ export function CycleRing({ prediction, size = 232, stroke = 10, children }: Cyc
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeDasharray={circumference}
-            strokeDashoffset={circumference * (1 - progress)}
+            strokeDashoffset={circumference * (1 - drawn)}
             transform={`rotate(-90 ${cx} ${cy})`}
             filter="url(#ringGlow)"
-            style={{ transition: 'stroke-dashoffset 1200ms cubic-bezier(0.22,1,0.36,1)' }}
+            style={{ transition: 'stroke-dashoffset 1500ms cubic-bezier(0.16,1,0.3,1)' }}
           />
         ) : null}
 
@@ -127,7 +137,9 @@ export function CycleRing({ prediction, size = 232, stroke = 10, children }: Cyc
       </svg>
 
       <div className="absolute inset-0 grid place-items-center">
-        <div className="flex flex-col items-center text-center">{children}</div>
+        <div className="flex animate-scale-in flex-col items-center text-center [animation-delay:260ms]">
+          {children}
+        </div>
       </div>
     </div>
   )

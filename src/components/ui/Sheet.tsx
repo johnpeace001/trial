@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
 
@@ -22,6 +22,27 @@ export function Sheet({
   dismissable = true,
 }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null)
+  /**
+   * `open` is a command, but unmounting the instant it flips to false would
+   * snap the panel away. We keep it mounted for the exit animation instead.
+   */
+  const [visible, setVisible] = useState(open)
+  const [closing, setClosing] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      setVisible(true)
+      setClosing(false)
+      return
+    }
+    if (!visible) return
+    setClosing(true)
+    const t = window.setTimeout(() => {
+      setVisible(false)
+      setClosing(false)
+    }, 280)
+    return () => window.clearTimeout(t)
+  }, [open, visible])
 
   useEffect(() => {
     if (!open) return
@@ -38,11 +59,11 @@ export function Sheet({
     }
   }, [open, onClose, dismissable])
 
-  if (!open) return null
+  if (!visible) return null
 
   return (
     <div
-      className="sheet-backdrop"
+      className={`sheet-backdrop ${closing ? 'animate-fade-out' : 'animate-fade-backdrop'}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && dismissable) onClose()
       }}
@@ -54,7 +75,9 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-label={title ?? 'Panel'}
-        className="sheet-panel focus:outline-none"
+        className={`sheet-panel focus:outline-none ${
+          closing ? 'animate-sheet-down' : 'animate-sheet-up'
+        }`}
       >
         <div className="sticky top-0 z-10 flex items-start justify-between gap-4 bg-cream/95 px-5 pb-3 pt-3 backdrop-blur-md">
           <div className="mx-auto h-1.5 w-11 rounded-full bg-botanical/15" aria-hidden />

@@ -183,7 +183,7 @@ export function JournalScreen() {
             </div>
           ) : (
             <ul className="space-y-2.5">
-              {visibleLogs.map((log) => {
+              {visibleLogs.map((log, index) => {
                 const isOpen = expanded === log.id
                 const mood = moodOption(log.mood)
                 const symptomList = (log.symptoms ?? [])
@@ -192,7 +192,8 @@ export function JournalScreen() {
                 return (
                   <li
                     key={log.id}
-                    className="overflow-hidden rounded-3xl border border-botanical/[0.07] bg-porcelain shadow-[0_1px_2px_rgba(69,91,73,0.03)]"
+                    className="animate-card-in overflow-hidden rounded-3xl border border-botanical/[0.07] bg-porcelain shadow-[0_1px_2px_rgba(69,91,73,0.03)]"
+                    style={{ animationDelay: `${Math.min(index, 6) * 70}ms` }}
                   >
                     <button
                       type="button"

@@ -93,7 +93,7 @@ export function InsightsScreen() {
       ) : (
         <>
           {/* Overview tiles */}
-          <section className="grid grid-cols-3 gap-2.5">
+          <section className="grid animate-card-in grid-cols-3 gap-2.5">
             <Tile
               icon={<Activity size={13} />}
               label="Median cycle"
@@ -115,7 +115,7 @@ export function InsightsScreen() {
           </section>
 
           {/* Cycle length */}
-          <section className="mt-6">
+          <section className="mt-6 animate-card-in [animation-delay:120ms]">
             <SectionTitle
               eyebrow="Cycle length over time"
               title="Your rhythm"

@@ -31,6 +31,7 @@ import { dailyWellnessMessage } from '@shared/demo'
 import { summariseLog, SYMPTOMS, moodOption } from '@shared/journal'
 import { greeting } from '@/lib/greeting'
 import { usePushNotifications } from '@/hooks/usePushNotifications'
+import { useCountUp } from '@/hooks/useCountUp'
 
 export function HomeScreen() {
   const { profile, prediction, dailyLogs, today, avatarUrl, user, notifications, preferences } =
@@ -49,10 +50,13 @@ export function HomeScreen() {
   const nextReminder = notifications.find((n) => n.status === 'scheduled')
 
   const countdown = prediction.daysUntilNextPeriod
+  const animatedCycleDay = useCountUp(prediction.currentCycleDay)
+  const animatedCountdown = useCountUp(countdown)
   const cyclePct =
     prediction.currentCycleDay && prediction.effectiveCycleLength
       ? Math.min(100, Math.round((prediction.currentCycleDay / prediction.effectiveCycleLength) * 100))
       : null
+  const animatedPct = useCountUp(cyclePct)
 
   return (
     <>
@@ -72,7 +76,7 @@ export function HomeScreen() {
         </header>
 
         {/* Cycle hero */}
-        <section className="relative overflow-hidden rounded-[2rem] border border-botanical/[0.08] bg-gradient-to-b from-sage-veil to-porcelain p-5 shadow-soft">
+        <section className="relative animate-card-in overflow-hidden rounded-[2rem] border border-botanical/[0.08] bg-gradient-to-b from-sage-veil to-porcelain p-5 shadow-soft [animation-delay:60ms]">
           <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-sage-mist/80 blur-2xl" />
 
           <div className="relative flex items-center justify-between">
@@ -80,7 +84,7 @@ export function HomeScreen() {
               <p className="eyebrow">Cycle day</p>
               <div className="mt-0.5 flex items-baseline gap-1.5">
                 <span className="font-display text-[2.6rem] leading-none tabular text-botanical">
-                  {prediction.currentCycleDay ?? '—'}
+                  {prediction.currentCycleDay ? animatedCycleDay : '—'}
                 </span>
                 {prediction.effectiveCycleLength && (
                   <span className="text-[12px] text-ink-muted">of {prediction.effectiveCycleLength}</span>
@@ -92,7 +96,7 @@ export function HomeScreen() {
                 {prediction.isOverdue ? `${prediction.overdueDays}d late` : phase.short}
               </Pill>
               <p className="mt-1.5 text-[10.5px] text-ink-muted">
-                {cyclePct !== null ? `${cyclePct}% through` : 'Rhythm pending'}
+                {cyclePct !== null ? `${animatedPct}% through` : 'Rhythm pending'}
               </p>
             </div>
           </div>
@@ -111,7 +115,7 @@ export function HomeScreen() {
               {countdown !== null && countdown > 0 ? (
                 <div className="mt-1 flex items-baseline gap-1">
                   <span className="font-display text-[2.5rem] leading-none tabular text-botanical">
-                    {countdown}
+                    {animatedCountdown}
                   </span>
                   <span className="text-[12px] text-ink-soft">days</span>
                 </div>
@@ -151,7 +155,7 @@ export function HomeScreen() {
         </section>
 
         {/* Quick actions */}
-        <section className="mt-4 grid grid-cols-2 gap-3">
+        <section className="mt-4 grid animate-card-in grid-cols-2 gap-3 [animation-delay:140ms]">
           <button
             type="button"
             onClick={() => setPeriodOpen(true)}
@@ -190,7 +194,7 @@ export function HomeScreen() {
         </section>
 
         {/* Reminder status */}
-        <section className="mt-4">
+        <section className="mt-4 animate-card-in [animation-delay:220ms]">
           <div className="flex items-center gap-3 rounded-3xl border border-botanical/[0.08] bg-porcelain p-4 shadow-soft">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sage-mist text-botanical">
               {push.subscribed ? <BellRing size={15} strokeWidth={1.8} /> : <Moon size={15} strokeWidth={1.8} />}
@@ -223,7 +227,7 @@ export function HomeScreen() {
         </section>
 
         {/* Wellness message */}
-        <section className="relative mt-4 overflow-hidden rounded-3xl bg-botanical p-5 text-cream">
+        <section className="relative mt-4 animate-card-in overflow-hidden rounded-3xl bg-botanical p-5 text-cream [animation-delay:300ms]">
           <div className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-sage/25 blur-2xl" />
           <Flower2 size={16} className="relative text-sage/90" />
           <p className="relative mt-3 font-display text-[1.2rem] italic leading-snug text-cream/95">
@@ -235,7 +239,7 @@ export function HomeScreen() {
         </section>
 
         {/* Key dates */}
-        <section className="mt-6">
+        <section className="mt-6 animate-card-in [animation-delay:380ms]">
           <SectionTitle
             eyebrow="Estimate, not certainty"
             title="Looking ahead"
@@ -274,7 +278,7 @@ export function HomeScreen() {
         </section>
 
         {/* Recent journal */}
-        <section className="mt-6">
+        <section className="mt-6 animate-card-in [animation-delay:460ms]">
           <SectionTitle
             eyebrow="Your own words"
             title="Recent check-ins"
