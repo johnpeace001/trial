@@ -1,0 +1,19 @@
+node_modules
+dist
+dist-ssr
+dev-dist
+.env
+.env.*
+!.env.example
+.netlify
+.DS_Store
+*.local
+*.log
+coverage
+.vercel
+.idea
+.vscode/*
+!.vscode/extensions.json
+
+# Locally assembled Netlify drop bundles (regenerate with npm run build)
+release/

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5.0"
+    />
+    <meta name="theme-color" content="#455B49" />
+    <meta name="color-scheme" content="light" />
+    <title>EVORA — Feel your rhythm. Understand your body.</title>
+    <meta
+      name="description"
+      content="EVORA is a private, personal space for your menstrual cycle, daily health journal and gentle reminders."
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="EVORA" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" href="/icons/splash-portrait-sm.jpg" as="image" type="image/jpeg" media="(max-width: 480px)" />
+    <link rel="preload" href="/icons/splash-portrait-lg.jpg" as="image" type="image/jpeg" media="(min-width: 481px)" />
+    <style>
+      :root {
+        --evora-cream: #f8f5ec;
+        --evora-green: #455b49;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--evora-cream);
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(120% 80% at 80% 0%, #e8ebdd 0%, rgba(232, 235, 221, 0) 62%),
+          radial-gradient(90% 60% at 10% 100%, #efe9dc 0%, rgba(248, 245, 236, 0) 60%),
+          #f8f5ec;
+        transition: opacity 600ms ease;
+        z-index: 9999;
+      }
+      #boot[data-hidden='true'] {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #boot .mark {
+        display: grid;
+        place-items: center;
+        gap: 14px;
+        animation: bootIn 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      #boot .word {
+        font-family: 'Cormorant Garamond', Georgia, serif;
+        font-size: 13px;
+        letter-spacing: 0.55em;
+        text-transform: uppercase;
+        color: #455b49;
+        padding-left: 0.55em;
+      }
+      @keyframes bootIn {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .no-js {
+        font-family: system-ui, sans-serif;
+        max-width: 22rem;
+        padding: 2rem;
+        text-align: center;
+        color: #455b49;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="boot" aria-hidden="true">
+      <div class="mark">
+        <svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <path
+            d="M24 42c0-9.7 6.8-18 16.3-20.4C38.9 32.1 32 40.2 24 42Z"
+            stroke="#455B49"
+            stroke-width="1.4"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M24 42c0-9.7-6.8-18-16.3-20.4C9.1 32.1 16 40.2 24 42Z"
+            fill="#455B49"
+            fill-opacity="0.92"
+          />
+          <path d="M24 42V18" stroke="#455B49" stroke-width="1.4" stroke-linecap="round" />
+          <circle cx="24" cy="9" r="4.2" stroke="#455B49" stroke-width="1.4" />
+        </svg>
+        <span class="word">Evora</span>
+      </div>
+    </div>
+    <noscript>
+      <div class="no-js">
+        EVORA needs JavaScript to open your private wellness space. Please enable it and reload.
+      </div>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

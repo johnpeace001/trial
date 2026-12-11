@@ -1,0 +1,2 @@
+# SPA fallback for clients that read _redirects (netlify.toml holds the same rule)
+/*    /index.html   200
